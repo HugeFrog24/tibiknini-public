@@ -12,8 +12,12 @@ services:
       - static_volume:/var/www/staticfiles
       - media_volume:/var/www/media
     depends_on:
-      - django
-      - frontend
+      django:
+        condition: service_healthy
+        restart: true
+      frontend:
+        condition: service_healthy
+        restart: true
     networks:
       - app_network
     restart: always
@@ -28,15 +32,30 @@ services:
         ENVIRONMENT: dev
     profiles: ["dev"]
     ports:
-      - "80:80"
+      - "127.0.0.1:${DEV_WEB_PORT:-8080}:80"
     volumes:
-      - ./frontend/public:/var/www/html
-      - ./media:/var/www/media
+      - ${DEV_DATA_DIR:-./dev-data}/media:/var/www/media:ro
+      - ${DEV_DATA_DIR:-./dev-data}/static:/var/www/staticfiles:ro
     depends_on:
-      - django-dev
-      - frontend-dev
+      django-dev:
+        condition: service_healthy
+        restart: true
+      frontend-dev:
+        condition: service_healthy
+        restart: true
     networks:
       - app_network
+    develop:
+      watch:
+        - action: sync+restart
+          path: ./nginx/nginx.conf.dev
+          target: /etc/nginx/conf.d/default.conf.template
+        - action: sync+restart
+          path: ./nginx/gateway-error.html
+          target: /var/www/html/_gateway-error.html
+        - action: sync
+          path: ./frontend/public
+          target: /var/www/html
 
   django:
     build:
@@ -70,6 +89,12 @@ services:
         condition: service_started
       postgres:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
     networks:
       - app_network
     restart: always
@@ -83,33 +108,53 @@ services:
     environment:
       DEBUG: "True"
       DOMAIN_NAME: localhost
-      MEDIA_PATH: ./media
+      MEDIA_PATH: /usr/src/app/media
       DJANGO_SETTINGS_MODULE: "backend.settings"
-      CELERY_BROKER_URL: "redis://redis:6379/0"
-      CELERY_RESULT_BACKEND: "redis://redis:6379/0"
-      REDIS_HOST: "redis"
-      POSTGRES_DB: tibiknini
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_HOST: postgres
+      CELERY_BROKER_URL: "redis://redis-dev:6379/0"
+      CELERY_RESULT_BACKEND: "redis://redis-dev:6379/0"
+      REDIS_HOST: "redis-dev"
+      POSTGRES_DB: tibiknini_dev
+      POSTGRES_USER: tibiknini_dev
+      POSTGRES_PASSWORD: dev-only-password
+      POSTGRES_HOST: postgres-dev
       POSTGRES_PORT: 5432
       SETUP_CONFIG_DIR: /config
       BETTER_AUTH_CUTOVER: "true"
       AUTH_BRIDGE_URL: http://frontend-dev:5173/internal/auth/session
     volumes:
-      - ./backend:/usr/src/app
-      - ./config:/config
-    command: daphne -b 0.0.0.0 -p 8000 backend.asgi:application
+      - ${DEV_DATA_DIR:-./dev-data}/config:/config
+      - ${DEV_DATA_DIR:-./dev-data}/media:/usr/src/app/media
+      - ${DEV_DATA_DIR:-./dev-data}/static:/usr/src/app/staticfiles
+    command: sh -c "python manage.py collectstatic --noinput && exec daphne -b 0.0.0.0 -p 8000 backend.asgi:application"
     networks:
       - app_network
     depends_on:
-      redis:
-        condition: service_started
-      postgres:
+      redis-dev:
         condition: service_healthy
-    secrets:
-      - django_secret_key
-      - recaptcha_secret_key
+      postgres-dev:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+    develop:
+      watch:
+        - action: sync+restart
+          path: ./backend
+          target: /usr/src/app
+          ignore:
+            - __pycache__/
+            - staticfiles/
+            - media/
+            - .env
+            - requirements.lock
+            - Dockerfile
+        - action: rebuild
+          path: ./backend/requirements.lock
+        - action: rebuild
+          path: ./backend/Dockerfile
 
   celery_worker:
     build:
@@ -151,17 +196,17 @@ services:
       target: development
     profiles: ["dev"]
     volumes:
-      - ./backend:/usr/src/app
-      - ./config:/config
+      - ${DEV_DATA_DIR:-./dev-data}/config:/config
+      - ${DEV_DATA_DIR:-./dev-data}/media:/usr/src/app/media
     environment:
       DEBUG: "True"
       DJANGO_SETTINGS_MODULE: "backend.settings"
-      CELERY_BROKER_URL: "redis://redis:6379/0"
-      CELERY_RESULT_BACKEND: "redis://redis:6379/0"
-      POSTGRES_DB: tibiknini
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_HOST: postgres
+      CELERY_BROKER_URL: "redis://redis-dev:6379/0"
+      CELERY_RESULT_BACKEND: "redis://redis-dev:6379/0"
+      POSTGRES_DB: tibiknini_dev
+      POSTGRES_USER: tibiknini_dev
+      POSTGRES_PASSWORD: dev-only-password
+      POSTGRES_HOST: postgres-dev
       POSTGRES_PORT: 5432
       SETUP_CONFIG_DIR: /config
     command: celery -A backend worker -l info
@@ -169,15 +214,28 @@ services:
     networks:
       - app_network
     depends_on:
-      - redis
-      - postgres
-      - django-dev
-    secrets:
-      - django_secret_key
-      - email_host
-      - email_port
-      - email_host_user
-      - email_host_password
+      redis-dev:
+        condition: service_healthy
+      postgres-dev:
+        condition: service_healthy
+      django-dev:
+        condition: service_healthy
+    develop:
+      watch:
+        - action: sync+restart
+          path: ./backend
+          target: /usr/src/app
+          ignore:
+            - __pycache__/
+            - staticfiles/
+            - media/
+            - .env
+            - requirements.lock
+            - Dockerfile
+        - action: rebuild
+          path: ./backend/requirements.lock
+        - action: rebuild
+          path: ./backend/Dockerfile
 
   celery_beat:
     build:
@@ -219,33 +277,45 @@ services:
       target: development
     profiles: ["dev"]
     volumes:
-      - ./backend:/usr/src/app
-      - ./config:/config
+      - ${DEV_DATA_DIR:-./dev-data}/config:/config
     environment:
       DEBUG: "True"
       DJANGO_SETTINGS_MODULE: "backend.settings"
-      CELERY_BROKER_URL: "redis://redis:6379/0"
-      CELERY_RESULT_BACKEND: "redis://redis:6379/0"
-      POSTGRES_DB: tibiknini
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_HOST: postgres
+      CELERY_BROKER_URL: "redis://redis-dev:6379/0"
+      CELERY_RESULT_BACKEND: "redis://redis-dev:6379/0"
+      POSTGRES_DB: tibiknini_dev
+      POSTGRES_USER: tibiknini_dev
+      POSTGRES_PASSWORD: dev-only-password
+      POSTGRES_HOST: postgres-dev
       POSTGRES_PORT: 5432
       SETUP_CONFIG_DIR: /config
-    command: celery -A backend beat -l info
+    command: sh -c "python wait_for_dev_migrations.py && exec celery -A backend beat -l info"
     user: celery
     networks:
       - app_network
     depends_on:
-      - redis
-      - postgres
-      - django-dev
-    secrets:
-      - django_secret_key
-      - email_host
-      - email_port
-      - email_host_user
-      - email_host_password
+      redis-dev:
+        condition: service_healthy
+      postgres-dev:
+        condition: service_healthy
+      django-dev:
+        condition: service_healthy
+    develop:
+      watch:
+        - action: sync+restart
+          path: ./backend
+          target: /usr/src/app
+          ignore:
+            - __pycache__/
+            - staticfiles/
+            - media/
+            - .env
+            - requirements.lock
+            - Dockerfile
+        - action: rebuild
+          path: ./backend/requirements.lock
+        - action: rebuild
+          path: ./backend/Dockerfile
 
   frontend:
     build:
@@ -269,7 +339,14 @@ services:
     networks:
       - app_network
     depends_on:
-      - django
+      django:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/setup').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 15s
 
   frontend-dev:
     build:
@@ -277,27 +354,55 @@ services:
       dockerfile: Dockerfile.dev
     profiles: ["dev"]
     ports:
-      - "5173:5173"
+      - "127.0.0.1:5173:5173"
     volumes:
-      - ./config:/config
+      - ${DEV_DATA_DIR:-./dev-data}/config:/config
     environment:
       - NODE_ENV=development
       - DOMAIN_NAME=nginx-dev
       - API_URL=http://django-dev:8000
       - SETUP_CONFIG_DIR=/config
       - AUTH_SECURE_COOKIES=false
-      - POSTGRES_HOST=postgres
+      - POSTGRES_HOST=postgres-dev
       - POSTGRES_PORT=5432
-      - POSTGRES_DB=tibiknini
-      - POSTGRES_USER=postgres
-      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=tibiknini_dev
+      - POSTGRES_USER=tibiknini_dev
+      - POSTGRES_PASSWORD=dev-only-password
     networks:
       - app_network
-    secrets:
-      - recaptcha_site_key
+    depends_on:
+      django-dev:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5173/setup').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 15s
+    develop:
+      watch:
+        - action: sync
+          path: ./frontend/app
+          target: /app/app
+        - action: sync
+          path: ./frontend/public
+          target: /app/public
+        - action: sync+restart
+          path: ./frontend/vite.config.ts
+          target: /app/vite.config.ts
+        - action: sync+restart
+          path: ./frontend/react-router.config.ts
+          target: /app/react-router.config.ts
+        - action: rebuild
+          path: ./frontend/package.json
+        - action: rebuild
+          path: ./frontend/package-lock.json
+        - action: rebuild
+          path: ./frontend/Dockerfile.dev
 
   redis:
     image: redis:7-alpine
+    profiles: ["prod"]
     volumes:
       - redis_data:/data
     command: redis-server --appendonly yes
@@ -308,6 +413,7 @@ services:
 
   postgres:
     image: postgres:15-alpine
+    profiles: ["prod"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -321,6 +427,49 @@ services:
       - POSTGRES_DB=tibiknini
     ports:
       - "5432:5432"
+    networks:
+      - app_network
+
+  redis-dev:
+    image: redis:7-alpine
+    profiles: ["dev"]
+    command: redis-server --appendonly yes
+    volumes:
+      - ${DEV_DATA_DIR:-./dev-data}/redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    networks:
+      - app_network
+
+  postgres-dev:
+    image: postgres:15-alpine
+    profiles: ["dev"]
+    environment:
+      POSTGRES_DB: tibiknini_dev
+      POSTGRES_USER: tibiknini_dev
+      POSTGRES_PASSWORD: dev-only-password
+    volumes:
+      - ${DEV_DATA_DIR:-./dev-data}/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tibiknini_dev -d tibiknini_dev"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    networks:
+      - app_network
+
+  mailpit-dev:
+    image: axllent/mailpit:latest
+    profiles: ["dev"]
+    environment:
+      MP_DATA_FILE: /data/mailpit.db
+    ports:
+      - "127.0.0.1:${DEV_MAIL_PORT:-8025}:8025"
+    volumes:
+      - ${DEV_DATA_DIR:-./dev-data}/mailpit:/data
     networks:
       - app_network
 
@@ -339,8 +488,6 @@ secrets:
     file: ./secrets/django_secret_key.txt
   recaptcha_secret_key:
     file: ./secrets/recaptcha_secret_key.txt
-  recaptcha_site_key:
-    file: ./frontend/.env
   email_host:
     file: ./secrets/email_host.txt
   email_port:

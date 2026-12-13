@@ -36,9 +36,51 @@ This project is a multi-user blog platform, utilizing Django for the backend and
 The application uses Docker Compose profiles to manage different environments:
 
 ### Development Environment
-```bash
-docker compose --profile dev up
+When the checkout is on a network drive such as `N:`, choose a local Docker
+Desktop bind directory first. In PowerShell, for example:
+
+```powershell
+$env:DEV_DATA_DIR = 'C:/Dev/tibiknini-dev-data'
 ```
+
+For a local checkout, the default is `./dev-data`.
+
+```bash
+docker compose -p tibiknini-dev --profile dev up --build --watch
+```
+
+Docker Compose Watch cannot subscribe to this `N:` SMB share. For a mapped-drive
+checkout, use the polling fallback instead:
+
+```powershell
+docker compose -p tibiknini-dev --profile dev up -d --build
+python scripts/dev_watch.py
+```
+
+Open the setup wizard at <http://127.0.0.1:8080/setup>. The dev profile keeps
+PostgreSQL, Redis, media, static files, Mailpit mail, and wizard configuration
+under the explicit `DEV_DATA_DIR` bind directory. It does not use the production
+database or `./config` directory. The web port can be changed with
+`DEV_WEB_PORT`; Mailpit is at <http://127.0.0.1:8025> and uses `DEV_MAIL_PORT`.
+
+Enter these local infrastructure values in the web wizard:
+
+| Setting | Value |
+| --- | --- |
+| Database host / port | `postgres-dev` / `5432` |
+| Database name / user / password | `tibiknini_dev` / `tibiknini_dev` / `dev-only-password` |
+| Bot protection | No external CAPTCHA, unless testing reCAPTCHA |
+| SMTP host / port | `mailpit-dev` / `1025` |
+| SMTP credentials / TLS | Leave credentials blank; turn TLS off |
+
+Compose Watch or `scripts/dev_watch.py` syncs `frontend/app` and
+`frontend/public` into the container; React Router/Vite then picks up edits
+without rebuilding. Backend edits restart Django, Celery worker, and Celery
+beat; Nginx configuration edits restart Nginx. Dependency and Dockerfile edits
+trigger an image rebuild. This keeps `node_modules` inside the image. Keep the
+watch command running while editing.
+`docker compose -p tibiknini-dev --profile dev down` stops the stack while
+preserving the `DEV_DATA_DIR` bind directory.
 
 ### Production Environment
 ```bash
@@ -47,7 +89,6 @@ docker compose --profile prod up
 
 ## TODO
 - [ ] Test the project in different configurations and environments to improve stability.
-- [ ] Create an Out of Box Experience (OOBE) for the site’s first launch.
 
 ## Contributing
 Contributions are welcome. For major changes, please open a pull request to discuss what you would like to change.

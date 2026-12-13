@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/4.2/ref/settings/
 """
 
 import os
+import secrets
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -41,6 +42,17 @@ def get_secret(secret_name, default=None):
 
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = get_secret("django_secret_key")
+if not SECRET_KEY and os.getenv("DEBUG", "False").lower() == "true":
+    # A disposable dev stack needs a stable framework key without prefilled secrets.
+    dev_key_path = Path(SETUP_CONFIG_DIR or BASE_DIR) / "django-dev-secret"
+    dev_key_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        fd = os.open(dev_key_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as key_file:
+            key_file.write(secrets.token_urlsafe(48))
+    except FileExistsError:
+        pass
+    SECRET_KEY = dev_key_path.read_text().strip()
 
 # SECURITY WARNING: don't run with debug turned on in production!
 # Set DEBUG to True only if the environment variable 'DEBUG' is set to 'true' (case-insensitive).
