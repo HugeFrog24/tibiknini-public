@@ -1,7 +1,7 @@
 import * as React from "react";
 import { LoaderFunctionArgs } from "react-router";
 import { useLoaderData } from "react-router";
-import { fetchPublicComments } from "../utils/server-fetch";
+import { fetchPublicBlogPost, fetchPublicComments } from "../utils/server-fetch";
 
 export async function loader({ params }: LoaderFunctionArgs) {
   const { postId } = params;
@@ -11,7 +11,13 @@ export async function loader({ params }: LoaderFunctionArgs) {
   }
 
   try {
-    const comments = await fetchPublicComments(postId);
+    // The comments API returns an empty page even if the post does not exist.
+    await fetchPublicBlogPost(postId);
+    const commentPage = await fetchPublicComments(postId);
+    if (!Array.isArray(commentPage?.results)) {
+      throw new Response("Invalid comments response", { status: 502 });
+    }
+    const comments = commentPage.results;
     return { comments };
   } catch (error) {
     if (error instanceof Response) throw error;
@@ -22,6 +28,20 @@ export async function loader({ params }: LoaderFunctionArgs) {
 
 export default function PostComments() {
   const { comments } = useLoaderData<typeof loader>();
+  const structuredData = JSON.stringify({
+    "@context": "https://schema.org",
+    "@type": "Comment",
+    commentCount: comments.length,
+    comments: comments.map((comment: any) => ({
+      "@type": "Comment",
+      text: comment.content,
+      author: {
+        "@type": "Person",
+        name: comment.author.username,
+      },
+      dateCreated: comment.pub_date,
+    })),
+  }).replace(/</g, "\\u003c");
   
   return (
     <div>
@@ -30,20 +50,7 @@ export default function PostComments() {
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify({
-            "@context": "https://schema.org",
-            "@type": "Comment",
-            commentCount: comments.length,
-            comments: comments.map((comment: any) => ({
-              "@type": "Comment",
-              text: comment.content,
-              author: {
-                "@type": "Person",
-                name: comment.author.username
-              },
-              dateCreated: comment.created_at
-            }))
-          })
+          __html: structuredData,
         }}
       />
     </div>
