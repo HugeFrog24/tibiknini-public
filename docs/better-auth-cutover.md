@@ -59,6 +59,27 @@ known receipt. Raw Celery IDs issued before this change cannot be polled after
 deployment, although their queued work still runs. Let in-flight jobs finish
 before deploying if their status must remain visible.
 
+## Live permission matrix
+
+Run `node scripts/e2e_auth_matrix.mjs` against the disposable development
+Compose stack on `127.0.0.1:8080`, with Mailpit on `127.0.0.1:8025` and CAPTCHA
+disabled in the web wizard. The fixture script refuses databases other than
+`tibiknini_dev` and requires Django `DEBUG`. It creates uniquely named users
+and content, then removes them. The run exercises real Better Auth sessions
+through Nginx for anonymous, reader, author, staff, and superuser roles:
+protected pages and React Router data routes; Django API reads and CSRF
+writes; report visibility and review; staff promotion and demotion on an
+existing session; Django deactivation; Mailpit password reset and old-session
+revocation; and account registration and deletion in both user stores.
+
+Presence WebSockets require an explicit same-site origin. The development
+allowlist uses the configured `DEV_WEB_PORT`; production uses `DOMAIN_NAME`
+over HTTPS. A connected socket rechecks its Better Auth session every ten
+seconds and closes with code `4001` after deactivation, reset, or deletion.
+The Redis channel layer sets a 15-second read timeout because redis-py 8's
+five-second default races Channels' five-second blocking receive and otherwise
+disconnects idle sockets with code `1011`.
+
 ## Deployment and rollback boundary
 
 This changes live authentication behavior and requires a database clone
@@ -77,4 +98,7 @@ administration out of Django, then retiring the bridge.
 Current upstream references: [React Router integration](https://better-auth.com/docs/integrations/react-router),
 [username plugin](https://better-auth.com/docs/plugins/username),
 [password reset and session revocation](https://better-auth.com/docs/authentication/email-password),
-[SMTP transport](https://nodemailer.com/smtp.html).
+[SMTP transport](https://nodemailer.com/smtp.html),
+[Channels WebSocket origin validation](https://channels.readthedocs.io/en/latest/topics/security.html),
+[redis-py timeout guidance](https://redis.io/docs/latest/develop/clients/redis-py/produsage/#timeouts),
+[channels-redis timeout issue](https://github.com/django/channels_redis/issues/422).

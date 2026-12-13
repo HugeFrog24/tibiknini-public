@@ -107,6 +107,7 @@ services:
     environment:
       DEBUG: "True"
       DOMAIN_NAME: localhost
+      DEV_WEB_PORT: ${DEV_WEB_PORT:-8080}
       MEDIA_PATH: /usr/src/app/media
       DJANGO_SETTINGS_MODULE: "backend.settings"
       CELERY_BROKER_URL: "redis://redis-dev:6379/0"
