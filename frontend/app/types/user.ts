@@ -10,7 +10,7 @@ export interface User {
   id: number;
   username: string;
   date_joined: string;
-  image: string;
+  image: string | null;
   is_anonymous: boolean;
   email: string | null;  // null for non-staff users
   is_authenticated: boolean;

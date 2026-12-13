@@ -38,6 +38,7 @@ import { MESSAGES } from "../constants/Constants";
 import BlogPostsTab from "./BlogPostsTab";
 import ProfileImage from "./ProfileImage";
 import api from '../utils/api';
+import { updateAccount } from '../utils/account-client';
 import type { User, Follow } from '../types/user';
 
 interface TabPanelProps {
@@ -148,7 +149,7 @@ const ProfileDetail: React.FC<ProfileDetailProps> = ({ initialUser, authenticate
     const handleImageChange = async (newImageUrl: string | null) => {
         setProfile(prev => ({
             ...prev,
-            image: newImageUrl || prev.image
+            image: newImageUrl
         }));
     };
 
@@ -180,7 +181,7 @@ const ProfileDetail: React.FC<ProfileDetailProps> = ({ initialUser, authenticate
         if (!username) return;
         
         try {
-            await api.patch(`/users/${username}/bio/`, { bio: bioInput });
+            await updateAccount({ intent: 'bio', bio: bioInput });
             setBio(bioInput);
             setIsEditingBio(false);
         } catch (error) {

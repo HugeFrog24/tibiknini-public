@@ -6,6 +6,7 @@ import {
     Box
 } from '@mui/material';
 import { object, string, ref } from 'yup';
+import { validateNewPassword } from '../auth/password-policy';
 
 // Password strength calculation
 const calculatePasswordStrength = (password: string): number => {
@@ -14,7 +15,7 @@ const calculatePasswordStrength = (password: string): number => {
     let strength = 0;
     
     // Length check
-    if (password.length >= 8) strength += 25;
+    if (password.length >= 12) strength += 25;
     
     // Contains number
     if (/\d/.test(password)) strength += 25;
@@ -149,7 +150,8 @@ export const PasswordValidation: React.FC<PasswordValidationProps> = ({
 // Yup validation schema for password fields
 export const passwordValidationSchema = object({
     password: string()
-        .min(8, 'Password must be at least 8 characters')
+        .min(12, 'Password must be at least 12 characters')
+        .max(128, 'Password must be at most 128 characters')
         .matches(/[0-9]/, 'Password must contain at least one number')
         .matches(/[a-z]/, 'Password must contain at least one lowercase letter')
         .matches(/[A-Z]/, 'Password must contain at least one uppercase letter')
@@ -160,14 +162,8 @@ export const passwordValidationSchema = object({
 });
 
 // Validation function for manual validation
-export const validatePassword = (password: string): string | null => {
-    if (!password) return 'Password is required';
-    if (password.length < 8) return 'Password must be at least 8 characters';
-    if (!/[0-9]/.test(password)) return 'Password must contain at least one number';
-    if (!/[a-z]/.test(password)) return 'Password must contain at least one lowercase letter';
-    if (!/[A-Z]/.test(password)) return 'Password must contain at least one uppercase letter';
-    return null;
-};
+export const validatePassword = (password: string): string | null =>
+    validateNewPassword(password);
 
 export const validatePasswordMatch = (password: string, confirmPassword: string): string | null => {
     if (!confirmPassword) return 'Please confirm your password';

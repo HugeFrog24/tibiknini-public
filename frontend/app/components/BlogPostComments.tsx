@@ -112,7 +112,7 @@ export default function BlogPostComments({ postId, comments = [], reportReasons 
           author: {
             id: user?.id || 0,
             username: result.author || user?.username || 'Unknown',
-            image: user?.image
+            image: user?.image ?? undefined
           },
           pub_date: result.created_at || new Date().toISOString()
         };

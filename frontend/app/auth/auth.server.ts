@@ -103,7 +103,7 @@ function createAuth() {
       },
       onPasswordReset: async ({ user }) => {
         await pool.query(
-          "UPDATE users_customuser SET password_change_required = false WHERE uuid = $1",
+          "UPDATE users_customuser SET password_change_required = false, password = '!', password_changed_date = now() WHERE uuid = $1",
           [user.id],
         );
       },
@@ -146,6 +146,13 @@ export async function getReadyAuth() {
         auth_user_id text NOT NULL UNIQUE REFERENCES "user"(id) ON DELETE CASCADE
       )
     `);
+    await current.pool.query(`
+      CREATE TABLE IF NOT EXISTS auth_registration_limit (
+        ip text PRIMARY KEY,
+        window_start timestamptz NOT NULL,
+        attempts integer NOT NULL
+      )
+    `);
   })().catch((error) => {
     ready = undefined;
     throw error;
@@ -166,7 +173,7 @@ export async function importLegacyUser(column: "username" | "email", value: stri
       [value],
     );
     const user = rows[0];
-    if (!user || !user.is_active || !user.password?.startsWith("pbkdf2_sha256$")) {
+    if (!user || !user.is_active) {
       await client.query("COMMIT");
       return { canSignIn: false, canReset: false };
     }
@@ -176,6 +183,10 @@ export async function importLegacyUser(column: "username" | "email", value: stri
       [user.id],
     );
     if (!mapped.rowCount) {
+      if (!user.password?.startsWith("pbkdf2_sha256$")) {
+        await client.query("COMMIT");
+        return { canSignIn: false, canReset: false };
+      }
       const name = [user.first_name, user.last_name].filter(Boolean).join(" ") || user.username;
       await client.query(
         `INSERT INTO "user" (id, name, email, "emailVerified", "createdAt", "updatedAt", username)

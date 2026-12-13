@@ -17,7 +17,7 @@ import {
 } from "@mui/material";
 import CelebrationIcon from '@mui/icons-material/Celebration';
 
-import api from '../utils/api';
+import { AccountWriteError, registerAccount } from '../utils/account-client';
 import { PasswordValidation, passwordValidationSchema } from '../utils/passwordValidation';
 
 interface FormValues {
@@ -168,7 +168,7 @@ export default function RegistrationWizard({ recaptchaSiteKey }: RegistrationWiz
   const finalizeRegistration = async (recaptchaToken: string) => {
     setIsSubmitting(true);
     try {
-      await api.post('/users/register/', {
+      await registerAccount({
         ...formik.values,
         recaptcha: recaptchaToken
       });
@@ -177,24 +177,26 @@ export default function RegistrationWizard({ recaptchaSiteKey }: RegistrationWiz
       handleNext();
     } catch (error: any) {
       console.error("Error during registration:", error);
-      if (error?.response?.data) {
-        const errorData = error.response.data;
+      if (error instanceof AccountWriteError) {
+        const errorData = error.fields;
         let newFieldErrors: { [key: string]: string } = {};
 
         if (errorData.email) {
-          newFieldErrors.email = errorData.email[0];
+          newFieldErrors.email = errorData.email;
           setActiveStep(steps.findIndex(step => step.id === "contact_details"));
         }
         if (errorData.username) {
-          newFieldErrors.username = errorData.username[0];
+          newFieldErrors.username = errorData.username;
           setActiveStep(steps.findIndex(step => step.id === "platform_representation"));
         }
+        if (errorData.password) newFieldErrors.password = errorData.password;
+        if (errorData.password2) newFieldErrors.password2 = errorData.password2;
+        if (errorData.first_name) newFieldErrors.first_name = errorData.first_name;
+        if (errorData.last_name) newFieldErrors.last_name = errorData.last_name;
 
         formik.setErrors(newFieldErrors);
 
-        if (errorData.non_field_errors) {
-          setErrorMessage(errorData.non_field_errors[0]);
-        }
+        setErrorMessage(errorData.detail || error.message);
       } else {
         setErrorMessage("An unexpected error occurred during registration.");
       }
@@ -301,7 +303,7 @@ export default function RegistrationWizard({ recaptchaSiteKey }: RegistrationWiz
                 Welcome aboard, {formik.values.first_name}!
               </Typography>
               <Typography variant="subtitle1" color="text.secondary" sx={{ mb: 4 }}>
-                Please check your email to proceed with account verification.
+                Your account is ready. Sign in to continue.
               </Typography>
               <Button
                 variant="contained"

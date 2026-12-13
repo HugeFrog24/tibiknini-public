@@ -3,7 +3,7 @@ import { useState, useEffect, useRef } from "react";
 import { Button, Menu, MenuItem, IconButton, Box } from '@mui/material';
 import { PhotoCamera, Delete, Upload } from '@mui/icons-material';
 import { Avatar } from '@mui/material';
-import api from '../utils/api';
+import { deleteProfileImage, uploadProfileImage } from '../utils/account-client';
 import { showToastMessage, showErrorToast } from '../constants/Constants';
 
 interface ProfileImageProps {
@@ -100,17 +100,10 @@ export default function ProfileImage({
 
         try {
             setIsUploading(true);
-            const formData = new FormData();
-            formData.append('image', file);
+            const result = await uploadProfileImage(file);
 
-            const response = await api.put('/users/me/image/update/', formData, {
-                headers: {
-                    'Content-Type': 'multipart/form-data',
-                },
-            });
-
-            if (response.data?.image) {
-                onImageChange?.(response.data.image);
+            if (result.image) {
+                onImageChange?.(result.image);
                 showToastMessage('PROFILE_IMAGE', 'UPDATE_SUCCESS');
             }
         } catch (error) {
@@ -128,7 +121,7 @@ export default function ProfileImage({
     const handleDeleteImage = async () => {
         try {
             setIsUploading(true);
-            await api.delete('/users/me/image/delete/');
+            await deleteProfileImage();
             onImageChange?.(null);
             showToastMessage('PROFILE_IMAGE', 'REMOVE_SUCCESS');
         } catch (error) {

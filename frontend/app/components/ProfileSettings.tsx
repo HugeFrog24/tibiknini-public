@@ -22,6 +22,7 @@ import {
 } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material';
 import api from '../utils/api';
+import { deleteAccount, updateAccount } from '../utils/account-client';
 import UserContext from '../contexts/UserContext';
 import { handleLogout as handleLogoutUtil } from '../utils/auth';
 import { authClient } from '../auth/auth-client';
@@ -49,6 +50,7 @@ export default function ProfileSettings() {
   const [open, setOpen] = useState(false);
   const [deleteInProgress, setDeleteInProgress] = useState(false);
   const [deleteSuccess, setDeleteSuccess] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [siteSettingsOpen, setSiteSettingsOpen] = useState(false);
   const [siteTitle, setSiteTitle] = useState('');
@@ -129,6 +131,7 @@ export default function ProfileSettings() {
   };
 
   const handleClickOpen = () => {
+    setDeleteError('');
     setOpen(true);
   };
 
@@ -150,10 +153,11 @@ export default function ProfileSettings() {
   const handleDeleteProfile = async () => {
     setDeleteInProgress(true);
     try {
-      await api.delete('/users/me/delete/');
+      await deleteAccount();
       setDeleteSuccess(true);
     } catch (error) {
       console.error('Error deleting profile:', error);
+      setDeleteError('Could not delete the account. Please try again.');
     }
     setDeleteInProgress(false);
   };
@@ -162,7 +166,7 @@ export default function ProfileSettings() {
     if (user) {
       updateUser({
         ...user,
-        image: newImageUrl || user.image
+        image: newImageUrl
       });
     }
   };
@@ -170,13 +174,14 @@ export default function ProfileSettings() {
   const handleSaveName = async () => {
     setSavingName(true);
     try {
-      const response = await api.put('/users/me/update/', {
+      const changed = await updateAccount({
+        intent: 'name',
         first_name: firstName,
         last_name: lastName,
       });
       
       // Update user context with the new data
-      updateUser(response.data.user);
+      updateUser({ ...user, ...changed });
       setEditingName(false);
       setNotification({
         open: true,
@@ -460,6 +465,7 @@ export default function ProfileSettings() {
             <DialogContentText>Profile deleted successfully!</DialogContentText>
           ) : (
             <>
+              {deleteError && <DialogContentText color="error" sx={{ mb: 2 }}>{deleteError}</DialogContentText>}
               <DialogContentText>
                 Are you sure you want to delete your profile, {user.first_name || user.username}?
                 <Typography variant="body1" fontWeight="bold" component="div" gutterBottom>
@@ -558,7 +564,7 @@ export default function ProfileSettings() {
                 />
               </Box>
               <Typography variant="caption" color="text.secondary">
-                Password must contain at least 8 characters with uppercase, lowercase, and numbers.
+                Password must contain at least 12 characters with uppercase, lowercase, and numbers.
               </Typography>
             </>
           )}

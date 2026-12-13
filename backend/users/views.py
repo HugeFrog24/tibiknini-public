@@ -1,6 +1,7 @@
 import logging
 import os
 import secrets
+from pathlib import Path
 from datetime import datetime, timedelta
 
 from django.conf import settings
@@ -16,6 +17,7 @@ from django.utils import timezone
 from rest_framework import generics, parsers, status
 from rest_framework.decorators import parser_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.exceptions import NotAuthenticated, PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -106,6 +108,8 @@ class UserProfileUpdateView(generics.UpdateAPIView):
         return self.request.user
 
     def update(self, request, *args, **kwargs):
+        if settings.BETTER_AUTH_CUTOVER:
+            return Response({"detail": "Use the account server route."}, status=410)
         response = super().update(request, *args, **kwargs)
         # Return the updated user data in the same format as the login response
         user = self.get_object()
@@ -134,8 +138,24 @@ class UserBioRetrieveUpdateView(generics.RetrieveUpdateAPIView):
 
     def get_object(self):
         if self.kwargs[self.lookup_field] == "me":
+            if not self.request.user.is_authenticated:
+                raise NotAuthenticated()
             return self.request.user.profile
-        return super().get_object().profile
+        profile = super().get_object().profile
+        if self.request.method not in ("GET", "HEAD", "OPTIONS"):
+            if not self.request.user.is_authenticated:
+                raise NotAuthenticated()
+            if profile.user_id != self.request.user.id:
+                raise PermissionDenied()
+        return profile
+
+    def update(self, request, *args, **kwargs):
+        if settings.BETTER_AUTH_CUTOVER:
+            return Response({"detail": "Use the account server route."}, status=410)
+        return super().update(request, *args, **kwargs)
+
+    def partial_update(self, request, *args, **kwargs):
+        return self.update(request, *args, **kwargs)
 
 
 @parser_classes([parsers.MultiPartParser])
@@ -145,6 +165,8 @@ class ProfileImageUpdateView(generics.UpdateAPIView):
     lookup_field = "username"
 
     def update(self, request, *args, **kwargs):
+        if settings.BETTER_AUTH_CUTOVER:
+            return Response({"detail": "Use the account server route."}, status=410)
         profile = request.user.profile
         image = request.FILES.get("image")
         if not image:
@@ -161,6 +183,8 @@ class ProfileImageDeleteView(APIView):
     permission_classes = [IsAuthenticated]
 
     def delete(self, request):
+        if settings.BETTER_AUTH_CUTOVER:
+            return Response({"detail": "Use the account server route."}, status=410)
         request.user.profile.delete_image()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -192,6 +216,10 @@ class FollowView(APIView):
         return Response(serializer.data)
 
     def post(self, request, follower_username, following_username, format=None):
+        if not request.user.is_authenticated:
+            raise NotAuthenticated()
+        if request.user.username != follower_username:
+            raise PermissionDenied()
         follower = generics.get_object_or_404(CustomUser, username=follower_username)
         followee = generics.get_object_or_404(CustomUser, username=following_username)
         follow, created = Follow.objects.get_or_create(
@@ -208,6 +236,10 @@ class FollowView(APIView):
             )
 
     def delete(self, request, follower_username, following_username, format=None):
+        if not request.user.is_authenticated:
+            raise NotAuthenticated()
+        if request.user.username != follower_username:
+            raise PermissionDenied()
         follow = self.get_object(follower_username, following_username)
         if isinstance(follow, Response):
             return follow
@@ -240,6 +272,8 @@ class UserRegistrationView(generics.CreateAPIView):
     serializer_class = UserRegistrationSerializer
 
     def create(self, request, *args, **kwargs):
+        if settings.BETTER_AUTH_CUTOVER:
+            return Response({"detail": "Use the account server route."}, status=410)
         recaptcha_token = request.data.get("recaptcha")
         is_valid, response = verify_recaptcha(recaptcha_token)
 
@@ -261,6 +295,17 @@ class ProfileDeleteView(generics.DestroyAPIView):
         user = instance.user
         with transaction.atomic():
             if settings.BETTER_AUTH_CUTOVER:
+                # The public account route verifies the Better Auth session and
+                # forwards this request internally. Keep Django's ORM cascade
+                # until the content model is migrated.
+                secret_path = Path(settings.SETUP_CONFIG_DIR or settings.BASE_DIR) / "auth-bridge-secret"
+                try:
+                    expected = secret_path.read_text().strip()
+                except OSError:
+                    expected = ""
+                supplied = self.request.headers.get("x-account-delete-secret", "")
+                if not expected or not secrets.compare_digest(supplied, expected):
+                    raise PermissionDenied("Use the account server route.")
                 with connection.cursor() as cursor:
                     cursor.execute(
                         "DELETE FROM auth_legacy_user_map WHERE legacy_user_id = %s",

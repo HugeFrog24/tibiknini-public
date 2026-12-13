@@ -317,11 +317,13 @@ services:
       - "3000"
     volumes:
       - ./config:/config
+      - media_volume:/var/www/media
     environment:
       - NODE_ENV=production
       - DOMAIN_NAME=${DOMAIN_NAME:-boger.dev}
       - API_URL=http://django:8000
       - SETUP_CONFIG_DIR=/config
+      - MEDIA_PATH=/var/www/media
       - POSTGRES_HOST=postgres
       - POSTGRES_PORT=5432
       - POSTGRES_DB=tibiknini
@@ -348,11 +350,13 @@ services:
       - "127.0.0.1:5173:5173"
     volumes:
       - ${DEV_DATA_DIR:-./dev-data}/config:/config
+      - ${DEV_DATA_DIR:-./dev-data}/media:/app/media
     environment:
       - NODE_ENV=development
       - DOMAIN_NAME=nginx-dev
       - API_URL=http://django-dev:8000
       - SETUP_CONFIG_DIR=/config
+      - MEDIA_PATH=/app/media
       - AUTH_SECURE_COOKIES=false
       - POSTGRES_HOST=postgres-dev
       - POSTGRES_PORT=5432

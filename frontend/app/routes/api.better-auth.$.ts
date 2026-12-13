@@ -1,6 +1,8 @@
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import { getApiUrl } from "../env.server";
-import { getReadyAuth, getSetupConfig, importLegacyUser } from "../auth/auth.server";
+import { getReadyAuth, importLegacyUser } from "../auth/auth.server";
+import { verifyCaptcha } from "../auth/captcha.server";
+import { validateNewPassword } from "../auth/password-policy";
 
 async function setupComplete() {
   try {
@@ -10,27 +12,6 @@ async function setupComplete() {
     return response.status === 200;
   } catch {
     return false;
-  }
-}
-
-async function verifyCaptcha(token: string): Promise<Response | null> {
-  const { pool } = await getReadyAuth();
-  const { rows } = await pool.query("SELECT captcha_mode FROM core_siteinfo LIMIT 1");
-  if (rows[0]?.captcha_mode === "none") return null;
-  const secret = getSetupConfig().RECAPTCHA_SECRET_KEY;
-  if (!secret) return Response.json({ detail: "reCAPTCHA is not configured" }, { status: 503 });
-  if (!token) return Response.json({ detail: "CAPTCHA is required" }, { status: 400 });
-  try {
-    const body = new URLSearchParams({ secret, response: token });
-    const response = await fetch("https://www.google.com/recaptcha/api/siteverify", {
-      method: "POST",
-      body,
-      signal: AbortSignal.timeout(5000),
-    });
-    const result = await response.json();
-    return result.success ? null : Response.json({ detail: "CAPTCHA failed" }, { status: 400 });
-  } catch {
-    return Response.json({ detail: "CAPTCHA verification is unavailable" }, { status: 503 });
   }
 }
 
@@ -47,10 +28,13 @@ function safeResetOrigin(request: Request) {
 
 async function handle(request: Request) {
   if (!await setupComplete()) return new Response("Setup required", { status: 503 });
-  const { auth } = await getReadyAuth();
+  const { auth, pool } = await getReadyAuth();
   const pathname = new URL(request.url).pathname.replace(/\/+$/, "");
   if (pathname.endsWith("/sign-in/email") || pathname.startsWith("/api/better-auth/sign-up")) {
     return new Response("Use the site registration flow", { status: 404 });
+  }
+  if (["/update-user", "/change-email", "/delete-user"].some((suffix) => pathname.endsWith(suffix))) {
+    return new Response("Use the account server route", { status: 404 });
   }
   if (request.method === "POST" && pathname.endsWith("/sign-in/username")) {
     const body = await request.json();
@@ -70,7 +54,43 @@ async function handle(request: Request) {
     body.redirectTo = `${safeResetOrigin(request)}/reset-password`;
     request = new Request(request, { body: JSON.stringify(body) });
   }
-  return auth.handler(request);
+  if (request.method === "POST" &&
+      (pathname.endsWith("/reset-password") || pathname.endsWith("/change-password"))) {
+    const body = await request.json();
+    const error = validateNewPassword(typeof body.newPassword === "string" ? body.newPassword : "");
+    if (error) return Response.json({ message: error }, { status: 400 });
+    request = new Request(request, { body: JSON.stringify(body) });
+  }
+  const cookie = request.headers.get("cookie") || "";
+  let authenticatedAuthUserId: string | null = null;
+  const sessionIndependent = pathname.endsWith("/sign-in/username") ||
+    pathname.endsWith("/request-password-reset") || pathname.endsWith("/reset-password") ||
+    pathname.endsWith("/sign-out");
+  if (!sessionIndependent && /(?:^|;\s*)(?:__Secure-)?better-auth\.session_token=/.test(cookie)) {
+    const session = await auth.api.getSession({ headers: new Headers({ cookie, host: "frontend:3000" }) });
+    if (session?.user?.id) {
+      authenticatedAuthUserId = session.user.id;
+      const { rows } = await pool.query(
+        "SELECT is_active FROM users_customuser WHERE uuid::text = $1",
+        [session.user.id],
+      );
+      if (!rows[0]?.is_active) {
+        if (pathname.endsWith("/get-session")) {
+          return Response.json(null, { headers: { "cache-control": "no-store" } });
+        }
+        return new Response("Inactive account", { status: 401 });
+      }
+    }
+  }
+  const response = await auth.handler(request);
+  if (response.ok && request.method === "POST" && pathname.endsWith("/change-password") && authenticatedAuthUserId) {
+    // Better Auth now owns the credential; the old Django hash must stop working.
+    await pool.query(
+      "UPDATE users_customuser SET password = '!', password_changed_date = now() WHERE uuid::text = $1",
+      [authenticatedAuthUserId],
+    );
+  }
+  return response;
 }
 
 export async function loader({ request }: LoaderFunctionArgs) {

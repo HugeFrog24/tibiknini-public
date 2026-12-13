@@ -73,6 +73,9 @@ jobs:
           npm audit --audit-level=moderate
           npm run typecheck
           npm run build
+          python ../backend/manage.py migrate --noinput
+          npx auth migrate --config ./auth.ts --yes
+          npm run auth:schema-check
 
       - name: Audit migration spike dependencies
         working-directory: migration/auth-spike
