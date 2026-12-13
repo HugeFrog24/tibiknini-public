@@ -79,6 +79,7 @@ jobs:
         run: |
           npm ci
           npm audit --audit-level=moderate
+          npm test
           node --check auth.mjs
           node --check setup.mjs
           node --check spike.mjs

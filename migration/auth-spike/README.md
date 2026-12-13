@@ -37,6 +37,8 @@ password, session token, or archived user identity.
 The rehearsal imported three archived users and one disposable fixture. A
 second run imported zero users and zero accounts. The fixture passed those
 three auth checks; `npm audit --audit-level=moderate` reported zero advisories.
+`npm test` also checks correct and incorrect passwords against a newly created
+Better Auth hash.
 This does not yet migrate Django sessions, password
 reset delivery, email verification, staff permissions, or protected Django
 API authorization. Those must be designed and tested before switching the
