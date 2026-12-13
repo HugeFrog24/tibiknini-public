@@ -48,6 +48,7 @@
     "build": "react-router build",
     "start": "react-router-serve build/server/index.js",
     "typecheck": "react-router typegen && tsc",
+    "test:permissions": "node --test tests/route-permissions.test.mjs",
     "auth:schema-check": "auth check schema --config ./auth.ts",
     "lint": "eslint **/*.{ts,tsx,js,jsx}",
     "lint:fix": "eslint --fix **/*.{ts,tsx,js,jsx}"

@@ -1,5 +1,5 @@
 from django.contrib.contenttypes.models import ContentType
-from rest_framework import permissions, status, viewsets
+from rest_framework import mixins, permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
@@ -24,7 +24,12 @@ class ReportReasonViewSet(viewsets.ReadOnlyModelViewSet):
     pagination_class = None
 
 
-class ContentReportViewSet(viewsets.ModelViewSet):
+class ContentReportViewSet(
+    mixins.CreateModelMixin,
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    viewsets.GenericViewSet,
+):
     """
     API endpoint for creating and listing reports.
     Users can only see their own reports, staff can see all.

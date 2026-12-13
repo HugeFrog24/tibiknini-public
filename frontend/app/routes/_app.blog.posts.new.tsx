@@ -3,6 +3,10 @@ import { useNavigate } from "react-router";
 import UserContext from "../contexts/UserContext";
 import BlogPostForm from "../components/BlogPostForm";
 import { ACTIONS } from "../constants/Constants";
+import { requireUser } from "../auth/route-permissions.server";
+import type { Route } from "./+types/_app.blog.posts.new";
+
+export const middleware: Route.MiddlewareFunction[] = [requireUser];
 
 export default function NewBlogPost() {
   const { isAuthenticated, isLoading } = useContext(UserContext);

@@ -5,7 +5,7 @@ from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnl
 from rest_framework.response import Response
 from celery.result import AsyncResult
 
-from api.permissions import IsAuthorOrAdmin, IsNotHidden
+from api.permissions import IsVisibleOrAuthorOrStaff
 
 from .models import BlogPost, Comment, Like
 from .pagination import CustomPageNumberPagination
@@ -192,7 +192,7 @@ class BlogPostRetrieveUpdateDestroy(generics.RetrieveUpdateDestroyAPIView):
     queryset = BlogPost.objects.all()
     serializer_class = BlogPostSerializer
     lookup_field = "pk"
-    permission_classes = [IsAuthenticatedOrReadOnly, (IsNotHidden | IsAuthorOrAdmin)]
+    permission_classes = [IsAuthenticatedOrReadOnly, IsVisibleOrAuthorOrStaff]
 
     def update(self, request, *args, **kwargs):
         """
@@ -267,21 +267,26 @@ class BlogPostRetrieveUpdateDestroy(generics.RetrieveUpdateDestroyAPIView):
 class BlogPostLikeView(
     mixins.CreateModelMixin, mixins.DestroyModelMixin, generics.GenericAPIView
 ):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsVisibleOrAuthorOrStaff]
     lookup_url_kwarg = "post_id"
     serializer_class = LikeSerializer
 
     def get_queryset(self):
         return Like.objects.filter(post_id=self.kwargs[self.lookup_url_kwarg])
 
+    def get_post(self):
+        post = get_object_or_404(BlogPost, id=self.kwargs[self.lookup_url_kwarg])
+        self.check_object_permissions(self.request, post)
+        return post
+
     def perform_create(self, serializer):
         # Retrieve the post using the post_id from the URL kwargs
-        post_id = self.kwargs.get(self.lookup_url_kwarg)
-        post = get_object_or_404(BlogPost, id=post_id)
+        post = self.get_post()
         # Pass the post object directly to the serializer's save method
         serializer.save(user=self.request.user, post=post)
 
     def post(self, request, *args, **kwargs):
+        self.get_post()
         # Check if the like already exists
         if self.get_queryset().filter(user=request.user).exists():
             return Response(
@@ -293,6 +298,7 @@ class BlogPostLikeView(
             return self.create(request, *args, **kwargs)
 
     def delete(self, request, *args, **kwargs):
+        self.get_post()
         post_id = self.kwargs.get(self.lookup_url_kwarg)
         user = request.user
         like_instance = Like.objects.filter(post_id=post_id, user=user).first()
@@ -382,10 +388,10 @@ class CommentViewSet(viewsets.ModelViewSet):
         """
         if self.action == 'create':
             # For creating comments, only require authentication
-            permission_classes = [IsAuthenticated]
+            permission_classes = [IsAuthenticated, IsVisibleOrAuthorOrStaff]
         else:
             # For other actions (retrieve, update, delete), check object permissions
-            permission_classes = [IsAuthenticatedOrReadOnly, (IsNotHidden | IsAuthorOrAdmin)]
+            permission_classes = [IsAuthenticatedOrReadOnly, IsVisibleOrAuthorOrStaff]
         
         return [permission() for permission in permission_classes]
 
@@ -400,12 +406,8 @@ class CommentViewSet(viewsets.ModelViewSet):
             }, status=status.HTTP_400_BAD_REQUEST)
         
         # Validate that the post exists
-        try:
-            BlogPost.objects.get(id=post_id)
-        except BlogPost.DoesNotExist:
-            return Response({
-                'error': 'Blog post not found'
-            }, status=status.HTTP_404_NOT_FOUND)
+        post = get_object_or_404(BlogPost, id=post_id)
+        self.check_object_permissions(request, post)
         
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -483,7 +485,9 @@ class CommentViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         post_id = self.kwargs.get("post_id")
-        return Comment.objects.filter(blog_post_id=post_id, hidden=False)
+        post = get_object_or_404(BlogPost, id=post_id)
+        self.check_object_permissions(self.request, post)
+        return Comment.objects.filter(blog_post_id=post_id, hidden=False).order_by("-pub_date")
 
 
 class CommentListView(generics.ListAPIView):

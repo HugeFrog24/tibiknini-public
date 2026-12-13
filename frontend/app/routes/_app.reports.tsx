@@ -6,6 +6,10 @@ import ReportsList from '../components/ReportsList';
 import { ReportsResponse } from '../types/report';
 import UserContext from '../contexts/UserContext';
 import api from '../utils/api';
+import { requireStaff } from '../auth/route-permissions.server';
+import type { Route } from './+types/_app.reports';
+
+export const middleware: Route.MiddlewareFunction[] = [requireStaff];
 
 interface LoaderData {
   reports: ReportsResponse;

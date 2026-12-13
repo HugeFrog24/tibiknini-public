@@ -14,6 +14,9 @@ async function fetchFromApi(path: string, options: RequestInit = {}) {
     if (response.status === 401) {
       throw new Response("Unauthorized", { status: 401 });
     }
+    if (response.status === 403) {
+      throw new Response("Forbidden", { status: 403 });
+    }
     throw new Response("Error loading data", { status: 500 });
   }
   

@@ -2,6 +2,8 @@ from rest_framework import generics
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
 
+from api.permissions import IsSuperuserForWrites
+
 from .models import PrivacyPolicy, SiteInfo, TermsOfService
 from .serializers import (
     PrivacyPolicySerializer,
@@ -14,23 +16,17 @@ from .serializers import (
 class SiteInfoView(generics.RetrieveUpdateAPIView):
     queryset = SiteInfo.objects.all()
     serializer_class = SiteInfoSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsSuperuserForWrites]
 
     def get_object(self):
         return SiteInfo.objects.first()
 
-    def put(self, request, *args, **kwargs):
-        if not request.user.is_superuser:
-            return Response(
-                {"error": "Only superusers can modify site settings"}, status=403
-            )
-        return super().put(request, *args, **kwargs)
 
 
-class SiteTitleView(generics.RetrieveUpdateAPIView):
+class SiteTitleView(generics.RetrieveAPIView):
     queryset = SiteInfo.objects.all()
     serializer_class = SiteTitleSerializer
-    permission_classes = [IsAuthenticatedOrReadOnly]
+    permission_classes = [IsAuthenticatedOrReadOnly, IsSuperuserForWrites]
 
     def get_throttles(self):
         # A page render reads this tiny public value; it must not consume the
@@ -41,10 +37,6 @@ class SiteTitleView(generics.RetrieveUpdateAPIView):
         return SiteInfo.objects.first()
 
     def put(self, request, *args, **kwargs):
-        if not request.user.is_superuser:
-            return Response(
-                {"error": "Only superusers can modify site settings"}, status=403
-            )
         site_info = self.get_object()
         site_info.site_title = request.data.get('site_name')
         site_info.save()

@@ -6,6 +6,10 @@ import { fetchAuthenticatedUser, fetchPublicBlogPost } from "../utils/server-fet
 import type { LoaderData } from "../routes/_app";
 import UserContext from "../contexts/UserContext";
 import { ACTIONS } from "../constants/Constants";
+import { requireUser } from "../auth/route-permissions.server";
+import type { Route } from './+types/_app.blog.edit.$postId';
+
+export const middleware: Route.MiddlewareFunction[] = [requireUser];
 
 export async function loader({ params, request }: LoaderFunctionArgs) {
   const { postId } = params;
@@ -16,7 +20,7 @@ export async function loader({ params, request }: LoaderFunctionArgs) {
 
   try {
     const [post, user] = await Promise.all([
-      fetchPublicBlogPost(postId),
+      fetchPublicBlogPost(postId, request),
       fetchAuthenticatedUser(request),
     ]);
     if (!user || !(user.is_staff || user.id === post.author.id)) {
