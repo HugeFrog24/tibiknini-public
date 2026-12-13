@@ -6,3 +6,4 @@
 - Store persistent PostgreSQL, Redis, media, static, and other application state on explicit host bind mounts. Do not use anonymous or named Docker volumes for production data.
 - Never use `docker system prune -af --volumes` or equivalent broad volume deletion as project cleanup. Identify the specific throwaway stack and its bind-mount paths before removing anything.
 - Do not replace existing production volume mounts with bind mounts without an explicit data migration plan, because the current Compose file uses named volumes.
+- Keep Celery worker and beat cutover, domain, Redis, and media settings aligned with Django. Inspect a persistent Redis queue before starting workers after restoring an older database; do not blindly flush it.

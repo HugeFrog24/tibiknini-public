@@ -28,6 +28,11 @@ unfinished. The React Router service must be able to reach the same database
 as Django. The production frontend port is internal to Compose; Nginx routes
 auth requests to it and blocks `/internal/` from public access.
 
+Run Django migrations before enabling traffic or Celery workers. Migration
+`users.0016` also revokes Better Auth sessions for raw SQL deactivation, so a
+later reactivation cannot revive an old session. The production Celery worker
+and beat use the same cutover, domain, Redis, and media settings as Django.
+
 The first request after a **fresh** web setup creates Better Auth's initial
 tables. If tables already exist and the pinned Better Auth version requires a
 schema change, requests fail closed until an explicit, reviewed migration is

@@ -80,7 +80,16 @@ proves HSTS or delivery through a real mail provider. Django's
 changing those settings. Docker Desktop's Windows bind mount reported mode
 `777` for the config directory even though the files inside had the expected
 container owner/modes. A Linux host ownership and ACL check remains required
-before deployment. The rehearsal did not start Celery workers or beat.
+before deployment. In a follow-up on 2026-12-14, the release-image worker and
+beat started on this clone. A worker task delivered a message to Mailpit, and
+a one-off clocked beat task was dispatched and completed by the worker. The
+production Compose Celery services now share Django's cutover, domain, Redis,
+and media settings. Redis's persistent bind still held old disposable jobs;
+starting the worker consumed them, including jobs referencing deleted test
+objects and emails that failed while Mailpit was stopped. Inspect the broker
+queue and finish or deliberately discard stale jobs before starting workers
+after a database restore. This check used only the local mail sink; a real
+provider delivery test remains for a live deployment.
 
 Upstream guidance used: [Better Auth CLI schema checks](https://better-auth.com/docs/concepts/cli),
 [Better Auth password reset](https://better-auth.com/docs/authentication/email-password),

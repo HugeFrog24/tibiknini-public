@@ -13,7 +13,10 @@ from api.throttles import AnonWriteRateThrottle
 from core.models import SiteInfo
 
 
+@override_settings(BETTER_AUTH_CUTOVER=False, SETUP_CONFIG_DIR=None)
 class CaptchaModeTests(TestCase):
+    # Legacy login behavior and setup-file writes must be independent of the
+    # running stack's cutover flag and persistent /config bind mount.
     def setUp(self):
         self.site = SiteInfo.objects.create(
             site_title="Test site", site_description="Test description"

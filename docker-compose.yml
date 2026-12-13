@@ -169,6 +169,10 @@ services:
     environment:
       CELERY_BROKER_URL: "redis://redis:6379/0"
       CELERY_RESULT_BACKEND: "redis://redis:6379/0"
+      REDIS_HOST: "redis"
+      DOMAIN_NAME: ${DOMAIN_NAME:-boger.dev}
+      MEDIA_PATH: /var/www/media
+      BETTER_AUTH_CUTOVER: "true"
       POSTGRES_DB: tibiknini
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
@@ -197,9 +201,13 @@ services:
       - ${DEV_DATA_DIR:-./dev-data}/media:/usr/src/app/media
     environment:
       DEBUG: "True"
+      DOMAIN_NAME: localhost
+      MEDIA_PATH: /usr/src/app/media
+      BETTER_AUTH_CUTOVER: "true"
       DJANGO_SETTINGS_MODULE: "backend.settings"
       CELERY_BROKER_URL: "redis://redis-dev:6379/0"
       CELERY_RESULT_BACKEND: "redis://redis-dev:6379/0"
+      REDIS_HOST: "redis-dev"
       POSTGRES_DB: tibiknini_dev
       POSTGRES_USER: tibiknini_dev
       POSTGRES_PASSWORD: dev-only-password
@@ -246,6 +254,10 @@ services:
     environment:
       CELERY_BROKER_URL: "redis://redis:6379/0"
       CELERY_RESULT_BACKEND: "redis://redis:6379/0"
+      REDIS_HOST: "redis"
+      DOMAIN_NAME: ${DOMAIN_NAME:-boger.dev}
+      MEDIA_PATH: /var/www/media
+      BETTER_AUTH_CUTOVER: "true"
       POSTGRES_DB: tibiknini
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
@@ -273,9 +285,13 @@ services:
       - ${DEV_DATA_DIR:-./dev-data}/config:/config
     environment:
       DEBUG: "True"
+      DOMAIN_NAME: localhost
+      MEDIA_PATH: /usr/src/app/media
+      BETTER_AUTH_CUTOVER: "true"
       DJANGO_SETTINGS_MODULE: "backend.settings"
       CELERY_BROKER_URL: "redis://redis-dev:6379/0"
       CELERY_RESULT_BACKEND: "redis://redis-dev:6379/0"
+      REDIS_HOST: "redis-dev"
       POSTGRES_DB: tibiknini_dev
       POSTGRES_USER: tibiknini_dev
       POSTGRES_PASSWORD: dev-only-password
