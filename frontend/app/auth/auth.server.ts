@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { betterAuth } from "better-auth";
 import { getMigrations } from "better-auth/db/migration";
@@ -18,32 +18,30 @@ export function getSetupConfig(): Record<string, string> {
 
 export function authSecret(): string {
   if (process.env.BETTER_AUTH_SECRET) return process.env.BETTER_AUTH_SECRET;
-  mkdirSync(configDir, { recursive: true });
-  const path = join(configDir, "better-auth-secret");
-  if (!existsSync(path)) {
-    try {
-      writeFileSync(path, randomBytes(48).toString("base64url"), { flag: "wx", mode: 0o600 });
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-    }
-  }
-  const secret = readFileSync(path, "utf8").trim();
-  if (secret.length < 32) throw new Error("Better Auth secret is too short");
-  return secret;
+  return persistentSecret("better-auth-secret", 0o600);
 }
 
 export function bridgeSecret(): string {
+  return persistentSecret("auth-bridge-secret", 0o644);
+}
+
+function persistentSecret(name: string, mode: number): string {
   mkdirSync(configDir, { recursive: true });
-  const path = join(configDir, "auth-bridge-secret");
+  const path = join(configDir, name);
   if (!existsSync(path)) {
+    const temporary = join(configDir, `.${name}.${randomUUID()}.tmp`);
+    writeFileSync(temporary, randomBytes(48).toString("base64url"), { flag: "wx", mode });
     try {
-      writeFileSync(path, randomBytes(48).toString("base64url"), { flag: "wx", mode: 0o644 });
+      // Link only a fully written file, and never replace a winner's secret.
+      linkSync(temporary, path);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    } finally {
+      unlinkSync(temporary);
     }
   }
   const secret = readFileSync(path, "utf8").trim();
-  if (secret.length < 32) throw new Error("Auth bridge secret is too short");
+  if (secret.length < 32) throw new Error(`${name} is too short`);
   return secret;
 }
 
@@ -101,12 +99,6 @@ function createAuth() {
           });
         })().catch((error) => console.error("Password reset email delivery failed:", error));
       },
-      onPasswordReset: async ({ user }) => {
-        await pool.query(
-          "UPDATE users_customuser SET password_change_required = false, password = '!', password_changed_date = now() WHERE uuid = $1",
-          [user.id],
-        );
-      },
     },
     plugins: [
       username({
@@ -132,27 +124,39 @@ export function getAuth() {
 export async function getReadyAuth() {
   const current = getAuth();
   ready ??= (async () => {
-    const { rows } = await current.pool.query("SELECT to_regclass('public.user') AS auth_user_table");
-    const { toBeCreated, toBeAdded, runMigrations } = await getMigrations(current.auth.options);
-    if (!rows[0].auth_user_table) {
-      // Fresh web setup: create the initial Better Auth tables on first use.
-      await runMigrations();
-    } else if (toBeCreated.length || toBeAdded.length) {
-      throw new Error("Better Auth schema upgrade requires an explicit migration");
-    }
-    await current.pool.query(`
+    const client = await current.pool.connect();
+    try {
+      await client.query("BEGIN");
+      // One database-wide initializer, even with multiple frontend workers.
+      await client.query("SELECT pg_advisory_xact_lock(1414087241, 1096111176)");
+      const { rows } = await client.query("SELECT to_regclass('public.user') AS auth_user_table");
+      const { toBeCreated, toBeAdded, runMigrations } = await getMigrations(current.auth.options);
+      if (!rows[0].auth_user_table) {
+        // Fresh web setup: create the initial Better Auth tables on first use.
+        await runMigrations();
+      } else if (toBeCreated.length || toBeAdded.length) {
+        throw new Error("Better Auth schema upgrade requires an explicit migration");
+      }
+      await client.query(`
       CREATE TABLE IF NOT EXISTS auth_legacy_user_map (
         legacy_user_id bigint PRIMARY KEY REFERENCES users_customuser(id) ON DELETE CASCADE,
         auth_user_id text NOT NULL UNIQUE REFERENCES "user"(id) ON DELETE CASCADE
       )
     `);
-    await current.pool.query(`
+      await client.query(`
       CREATE TABLE IF NOT EXISTS auth_registration_limit (
         ip text PRIMARY KEY,
         window_start timestamptz NOT NULL,
         attempts integer NOT NULL
       )
     `);
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
   })().catch((error) => {
     ready = undefined;
     throw error;
@@ -234,7 +238,7 @@ export async function importLegacyUser(column: "username" | "email", value: stri
       }
     }
     await client.query("COMMIT");
-    return { canSignIn, canReset: true };
+    return { canSignIn, canReset: true, userId: authUserId };
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;

@@ -12,6 +12,7 @@ from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.core.mail import send_mail
 from django.db import connection, transaction
 from django.http import JsonResponse
+from django.shortcuts import get_object_or_404
 from django.template.loader import render_to_string
 from django.utils import timezone
 from rest_framework import generics, parsers, status
@@ -26,7 +27,7 @@ from api.utils.recaptcha import verify_recaptcha
 from core.models import SiteInfo
 from core.tasks import send_scheduled_email
 
-from .models import CustomUser, Follow
+from .models import CustomUser, Follow, Profile
 from .serializers import (
     FollowSerializer,
     ProfileBioSerializer,
@@ -288,12 +289,20 @@ class ProfileDeleteView(generics.DestroyAPIView):
     permission_classes = [IsAuthenticated, IsAuthorOrAdmin]
     serializer_class = ProfileSerializer
 
+    def destroy(self, request, *args, **kwargs):
+        # Keep the profile row locked from the read through file cleanup and
+        # deletion. A concurrent frontend image update locks the same row.
+        with transaction.atomic():
+            return super().destroy(request, *args, **kwargs)
+
     def get_object(self):
-        return self.request.user.profile
+        return get_object_or_404(
+            Profile.objects.select_for_update(), user_id=self.request.user.id
+        )
 
     def perform_destroy(self, instance):
-        user = instance.user
         with transaction.atomic():
+            user = User.objects.select_for_update().get(pk=instance.user_id)
             if settings.BETTER_AUTH_CUTOVER:
                 # The public account route verifies the Better Auth session and
                 # forwards this request internally. Keep Django's ORM cascade
@@ -307,6 +316,10 @@ class ProfileDeleteView(generics.DestroyAPIView):
                 if not expected or not secrets.compare_digest(supplied, expected):
                     raise PermissionDenied("Use the account server route.")
                 with connection.cursor() as cursor:
+                    cursor.execute(
+                        "DELETE FROM verification WHERE value = %s AND identifier LIKE 'reset-password:%%'",
+                        [str(user.uuid)],
+                    )
                     cursor.execute(
                         "DELETE FROM auth_legacy_user_map WHERE legacy_user_id = %s",
                         [user.id],

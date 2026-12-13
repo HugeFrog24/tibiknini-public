@@ -1,10 +1,13 @@
 import os
+import fcntl
+import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import DatabaseError, connections
-from dotenv import load_dotenv
+from dotenv import dotenv_values
 
 from core.models import SiteInfo, SMTPSettings
 
@@ -12,6 +15,43 @@ from core.models import SiteInfo, SMTPSettings
 def get_setup_env_path():
     config_dir = getattr(settings, "SETUP_CONFIG_DIR", None)
     return Path(config_dir) / "backend.env" if config_dir else Path(settings.BASE_DIR) / ".env"
+
+
+@contextmanager
+def setup_write_lock():
+    """Serialize web setup writes across requests and Django workers."""
+    path = get_setup_env_path().parent / ".setup.lock"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a+") as lock_file:
+        fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            yield
+        finally:
+            fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+
+
+def update_setup_env(values):
+    """Publish a complete setup config without exposing partial writes to readers."""
+    path = get_setup_env_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lines = path.read_text().splitlines() if path.exists() else []
+    keys = set(values)
+    lines = [line for line in lines if line.partition("=")[0] not in keys]
+    for key, value in values.items():
+        if value is not None:
+            value = str(value)
+            if "\n" in value or "\r" in value:
+                raise ValueError(f"Invalid newline in {key}")
+            lines.append(f"{key}={value}")
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, prefix=".backend-env-", delete=False) as file:
+            temporary = Path(file.name)
+            file.write("\n".join(lines) + "\n")
+        os.replace(temporary, path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
 
 def get_setup_status():
@@ -23,7 +63,7 @@ def get_setup_status():
 
     credentials_present = False
     if env_path.exists():
-        load_dotenv(env_path, override=True)
+        config = dotenv_values(env_path)
         required_settings = [
             "POSTGRES_DB",
             "POSTGRES_USER",
@@ -31,7 +71,7 @@ def get_setup_status():
             "POSTGRES_HOST",
             "POSTGRES_PORT",
         ]
-        credentials_present = all(os.getenv(setting) for setting in required_settings)
+        credentials_present = all(config.get(setting) for setting in required_settings)
 
     try:
         connection = connections["default"]

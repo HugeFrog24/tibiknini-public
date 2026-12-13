@@ -10,6 +10,7 @@ import {
   updateAccountBio,
   updateAccountName,
 } from "../auth/account.server";
+import { prepareAccountImageDirectory } from "../auth/account-image.server";
 
 export async function action({ request }: ActionFunctionArgs) {
   if (request.method !== "PATCH" && request.method !== "DELETE") {
@@ -21,6 +22,7 @@ export async function action({ request }: ActionFunctionArgs) {
     await requireFinishedSetup();
     const account = await requireCurrentAccount(request);
     if (request.method === "DELETE") {
+      await prepareAccountImageDirectory(account.uuid);
       await deleteAccount(request);
       return new Response(null, { status: 204 });
     }

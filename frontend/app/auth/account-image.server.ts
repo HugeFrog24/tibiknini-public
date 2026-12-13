@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, unlink, writeFile } from "node:fs/promises";
+import { chown, chmod, mkdir, unlink, writeFile } from "node:fs/promises";
 import { isAbsolute, join, resolve, sep } from "node:path";
 import sharp from "sharp";
 import { AccountInputError } from "./account.server";
@@ -12,6 +12,33 @@ function mediaRoot() {
   const root = process.env.MEDIA_PATH;
   if (!root || !isAbsolute(root)) throw new Error("MEDIA_PATH must be an absolute bind mount");
   return root;
+}
+
+function mediaOwner() {
+  const uid = Number(process.env.MEDIA_OWNER_UID);
+  const gid = Number(process.env.MEDIA_OWNER_GID);
+  if (!Number.isSafeInteger(uid) || uid < 0 || !Number.isSafeInteger(gid) || gid < 0) {
+    throw new Error("MEDIA_OWNER_UID and MEDIA_OWNER_GID must be set");
+  }
+  return { uid, gid };
+}
+
+export async function prepareAccountImageDirectory(userUuid: string) {
+  const { uid, gid } = mediaOwner();
+  const imageDirectory = join(mediaRoot(), "profile_pics");
+  const userDirectory = join(imageDirectory, userUuid);
+  try {
+    await chown(imageDirectory, uid, gid);
+    await chmod(imageDirectory, 0o755);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  try {
+    await chown(userDirectory, uid, gid);
+    await chmod(userDirectory, 0o755);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
 }
 
 async function removeOldImage(root: string, userUuid: string, image: string | null) {
@@ -52,11 +79,21 @@ export async function uploadAccountImage(userUuid: string, request: Request) {
     throw new AccountInputError({ image: "Choose a valid JPEG, PNG, GIF or WebP image" });
   }
   const root = mediaRoot();
+  const { uid, gid } = mediaOwner();
   const relative = `profile_pics/${userUuid}/${randomUUID()}.jpg`;
   const path = join(root, relative);
-  await mkdir(join(root, `profile_pics/${userUuid}`), { recursive: true });
-  // Media is public through Nginx, which runs under a different container UID.
-  await writeFile(path, output, { flag: "wx", mode: 0o644 });
+  const userDirectory = join(root, "profile_pics", userUuid);
+  await mkdir(userDirectory, { recursive: true });
+  // Django still performs ORM cascades on account deletion. Give its pinned
+  // non-root UID ownership of the directory so it can remove profile files.
+  await prepareAccountImageDirectory(userUuid);
+  try {
+    await writeFile(path, output, { flag: "wx", mode: 0o644 });
+    await chown(path, uid, gid);
+  } catch (error) {
+    await unlink(path).catch(() => undefined);
+    throw error;
+  }
   const { pool } = await getReadyAuth();
   const client = await pool.connect();
   let oldImage: string | null = null;

@@ -36,13 +36,15 @@ async function handle(request: Request) {
   if (["/update-user", "/change-email", "/delete-user"].some((suffix) => pathname.endsWith(suffix))) {
     return new Response("Use the account server route", { status: 404 });
   }
+  let signInUserId: string | null = null;
   if (request.method === "POST" && pathname.endsWith("/sign-in/username")) {
     const body = await request.json();
     const captchaFailure = await verifyCaptcha(body.recaptcha || "");
     if (captchaFailure) return captchaFailure;
     if (typeof body.username !== "string") return Response.json({ message: "Invalid credentials" }, { status: 401 });
     const user = await importLegacyUser("username", body.username);
-    if (!user.canSignIn) return Response.json({ message: "Invalid credentials" }, { status: 401 });
+    if (!user.canSignIn || !user.userId) return Response.json({ message: "Invalid credentials" }, { status: 401 });
+    signInUserId = user.userId;
     delete body.recaptcha;
     request = new Request(request, { body: JSON.stringify(body) });
   }
@@ -54,11 +56,15 @@ async function handle(request: Request) {
     body.redirectTo = `${safeResetOrigin(request)}/reset-password`;
     request = new Request(request, { body: JSON.stringify(body) });
   }
+  let resetToken: string | null = null;
   if (request.method === "POST" &&
       (pathname.endsWith("/reset-password") || pathname.endsWith("/change-password"))) {
     const body = await request.json();
     const error = validateNewPassword(typeof body.newPassword === "string" ? body.newPassword : "");
     if (error) return Response.json({ message: error }, { status: 400 });
+    if (pathname.endsWith("/reset-password")) {
+      resetToken = typeof body.token === "string" ? body.token : new URL(request.url).searchParams.get("token");
+    }
     request = new Request(request, { body: JSON.stringify(body) });
   }
   const cookie = request.headers.get("cookie") || "";
@@ -80,6 +86,60 @@ async function handle(request: Request) {
         }
         return new Response("Inactive account", { status: 401 });
       }
+    }
+  }
+  if (resetToken) {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      // Deactivation and account deletion update this row. Hold the lock until
+      // Better Auth finishes, so an old reset link cannot cross either change.
+      const { rows } = await client.query(`
+        SELECT v.value FROM verification v
+        JOIN users_customuser u ON u.uuid::text = v.value
+        WHERE v.identifier = $1 AND v."expiresAt" > now() AND u.is_active = true
+        FOR UPDATE OF u
+      `, [`reset-password:${resetToken}`]);
+      if (!rows.length) {
+        await client.query("ROLLBACK");
+        return Response.json({ message: "Invalid or expired reset link" }, { status: 400 });
+      }
+      const response = await auth.handler(request);
+      if (response.ok) {
+        await client.query(
+          "UPDATE users_customuser SET password_change_required = false, password = '!', password_changed_date = now() WHERE uuid::text = $1",
+          [rows[0].value],
+        );
+      }
+      await client.query("COMMIT");
+      return response;
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+  if (signInUserId) {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const { rows } = await client.query(
+        "SELECT is_active FROM users_customuser WHERE uuid::text = $1 FOR UPDATE",
+        [signInUserId],
+      );
+      if (!rows[0]?.is_active) {
+        await client.query("ROLLBACK");
+        return Response.json({ message: "Invalid credentials" }, { status: 401 });
+      }
+      const response = await auth.handler(request);
+      await client.query("COMMIT");
+      return response;
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
     }
   }
   const response = await auth.handler(request);

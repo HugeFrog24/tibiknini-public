@@ -14,7 +14,6 @@ from django.core.management import call_command
 from django.db import OperationalError, connections, transaction
 from django.http import HttpResponse, JsonResponse
 from django.views.decorators.csrf import ensure_csrf_cookie
-from dotenv import load_dotenv
 from rest_framework import generics, status
 from rest_framework.decorators import api_view
 from rest_framework.exceptions import PermissionDenied
@@ -28,7 +27,7 @@ from navbar.models import NavbarItem
 
 from .serializers import NavbarItemSerializer
 from .utils import get_setup_status
-from .utils.setup import get_setup_env_path
+from .utils.setup import setup_write_lock, update_setup_env
 from .utils.recaptcha import verify_recaptcha
 
 User = get_user_model()
@@ -37,6 +36,15 @@ User = get_user_model()
 class SetupWriteGuard:
     setup_step = None
 
+    def dispatch(self, request, *args, **kwargs):
+        if request.method != "POST":
+            return super().dispatch(request, *args, **kwargs)
+        try:
+            with setup_write_lock():
+                return super().dispatch(request, *args, **kwargs)
+        except BlockingIOError:
+            return JsonResponse({"detail": "A setup step is already running."}, status=409)
+
     def initial(self, request, *args, **kwargs):
         super().initial(request, *args, **kwargs)
         setup_status = get_setup_status()
@@ -44,6 +52,15 @@ class SetupWriteGuard:
             raise PermissionDenied("Setup is already complete.")
         if self.setup_step and setup_status[self.setup_step]:
             raise PermissionDenied("This setup step is already complete.")
+        prerequisites = {
+            "superuser_exists": ("database_configured",),
+            "site_title_set": ("database_configured", "superuser_exists"),
+            "email_configured": ("database_configured", "superuser_exists", "site_title_set"),
+        }
+        if self.setup_step and not all(
+            setup_status[step] for step in prerequisites.get(self.setup_step, ())
+        ):
+            raise PermissionDenied("Complete earlier setup steps first.")
 
 
 @ensure_csrf_cookie
@@ -121,12 +138,6 @@ class SetupView(SetupWriteGuard, APIView):
         db_user = request.data.get("db_user")
         db_password = request.data.get("db_password")
 
-        # Write database settings to .env file
-        env_path = get_setup_env_path()
-        env_path.parent.mkdir(parents=True, exist_ok=True)
-        if not env_path.exists():
-            env_path.touch()
-
         db_settings = {
             "POSTGRES_HOST": db_host,
             "POSTGRES_PORT": db_port,
@@ -135,29 +146,8 @@ class SetupView(SetupWriteGuard, APIView):
             "POSTGRES_PASSWORD": db_password,
         }
 
-        with env_path.open("r") as f:
-            lines = f.readlines()
-
-        updated_lines = []
-        for line in lines:
-            key = line.split("=")[0] if "=" in line else None
-            if key in db_settings:
-                updated_lines.append(f"{key}={db_settings[key]}\n")
-                del db_settings[key]
-            else:
-                updated_lines.append(line)
-
-        # Add any remaining new settings
-        for key, value in db_settings.items():
-            updated_lines.append(f"{key}={value}\n")
-
-        with env_path.open("w") as f:
-            f.writelines(updated_lines)
-
+        previous_settings = settings.DATABASES["default"].copy()
         try:
-            # Reload database settings
-            load_dotenv(env_path, override=True)
-
             # Update Django's database configuration
             database_settings = {
                 "NAME": db_name,
@@ -179,6 +169,8 @@ class SetupView(SetupWriteGuard, APIView):
             # Initialize default report reasons
             call_command("init_report_reasons")
 
+            update_setup_env(db_settings)
+
             setup_status = get_setup_status()
 
             return JsonResponse(
@@ -186,7 +178,16 @@ class SetupView(SetupWriteGuard, APIView):
                 status=status.HTTP_200_OK,
             )
         except Exception as e:
+            settings.DATABASES["default"].update(previous_settings)
+            connection = connections["default"]
+            connection.close()
+            connection.settings_dict.update(previous_settings)
             logging.error(f"Error during database setup: {str(e)}", exc_info=True)
+            if isinstance(e, OperationalError):
+                return JsonResponse(
+                    {"detail": "Could not connect to the database. Check the connection details."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             return JsonResponse(
                 {"error": "An internal server error occurred. Please try again later."},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -214,26 +215,17 @@ class SetupSiteInfoView(SetupWriteGuard, APIView):
             )
 
         try:
-            # Run the custom load_site_info management command
-            call_command("load_site_info")
-
-            # Update the site_title in the database
-            site_info = SiteInfo.objects.first()
-            if site_info:
-                site_info.site_title = site_title
-                site_info.captcha_mode = captcha_mode
-                site_info.recaptcha_site_key = site_key if captcha_mode == "recaptcha" else ""
-                site_info.save()
-
-            env_path = get_setup_env_path()
-            lines = env_path.read_text().splitlines() if env_path.exists() else []
-            lines = [line for line in lines if not line.startswith("RECAPTCHA_SECRET_KEY=")]
-            if captcha_mode == "recaptcha":
-                lines.append(f"RECAPTCHA_SECRET_KEY={secret_key}")
-            if env_path.exists() or captcha_mode == "recaptcha":
-                env_path.write_text("\n".join(lines) + "\n")
-                # Bind-mounted files inherit host permissions; chmod can fail
-                # on Windows-backed mounts even when the file is writable.
+            with transaction.atomic():
+                # The fixture command writes several rows; roll them back if
+                # the config bind mount cannot accept the CAPTCHA setting.
+                call_command("load_site_info")
+                site_info = SiteInfo.objects.first()
+                if site_info:
+                    site_info.site_title = site_title
+                    site_info.captcha_mode = captcha_mode
+                    site_info.recaptcha_site_key = site_key if captcha_mode == "recaptcha" else ""
+                    site_info.save()
+                update_setup_env({"RECAPTCHA_SECRET_KEY": secret_key if captcha_mode == "recaptcha" else None})
             settings.RECAPTCHA_SECRET_KEY = secret_key if captcha_mode == "recaptcha" else None
 
             setup_status = get_setup_status()

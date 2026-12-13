@@ -65,9 +65,10 @@ class CaptchaModeTests(TestCase):
 
     def test_site_setup_can_select_no_captcha(self):
         initial_updated = self.site.last_updated
+        setup_status = {"database_configured": True, "superuser_exists": True, "site_title_set": False, "email_configured": False}
         with TemporaryDirectory() as directory:
             with override_settings(BASE_DIR=Path(directory)):
-                with patch("api.views.call_command"):
+                with patch("api.views.call_command"), patch("api.views.get_setup_status", return_value=setup_status):
                     response = APIClient().post(
                         "/api/setup/site-info/",
                         {"site_title": "Demo", "captcha_mode": "none"},
@@ -81,22 +82,25 @@ class CaptchaModeTests(TestCase):
         self.assertGreater(self.site.last_updated, initial_updated)
 
     def test_site_setup_rejects_recaptcha_without_keys(self):
+        setup_status = {"database_configured": True, "superuser_exists": True, "site_title_set": False, "email_configured": False}
         with TemporaryDirectory() as directory:
             with override_settings(BASE_DIR=Path(directory)):
-                response = APIClient().post(
-                    "/api/setup/site-info/",
-                    {"site_title": "Demo", "captcha_mode": "recaptcha"},
-                    format="json",
-                )
+                with patch("api.views.get_setup_status", return_value=setup_status):
+                    response = APIClient().post(
+                        "/api/setup/site-info/",
+                        {"site_title": "Demo", "captcha_mode": "recaptcha"},
+                        format="json",
+                    )
 
         self.assertEqual(response.status_code, 400)
         self.site.refresh_from_db()
         self.assertEqual(self.site.captcha_mode, "recaptcha")
 
     def test_site_setup_persists_recaptcha_keys_from_web_form(self):
+        setup_status = {"database_configured": True, "superuser_exists": True, "site_title_set": False, "email_configured": False}
         with TemporaryDirectory() as directory:
             with override_settings(BASE_DIR=Path(directory)):
-                with patch("api.views.call_command"), patch.dict(os.environ):
+                with patch("api.views.call_command"), patch("api.views.get_setup_status", return_value=setup_status), patch.dict(os.environ):
                     response = APIClient().post(
                         "/api/setup/site-info/",
                         {
@@ -113,6 +117,21 @@ class CaptchaModeTests(TestCase):
         self.site.refresh_from_db()
         self.assertEqual(self.site.recaptcha_site_key, "site_key_123")
         self.assertIn("RECAPTCHA_SECRET_KEY=secret_key_123", saved_config)
+
+    def test_site_step_rolls_back_if_config_write_fails(self):
+        setup_status = {"database_configured": True, "superuser_exists": True, "site_title_set": False, "email_configured": False}
+        with TemporaryDirectory() as directory, override_settings(BASE_DIR=Path(directory)):
+            with patch("api.views.get_setup_status", return_value=setup_status), patch(
+                "api.views.call_command"
+            ), patch("api.views.update_setup_env", side_effect=OSError("config unavailable")):
+                response = APIClient().post(
+                    "/api/setup/site-info/",
+                    {"site_title": "Uncommitted", "captcha_mode": "none"},
+                    format="json",
+                )
+        self.assertEqual(response.status_code, 500)
+        self.site.refresh_from_db()
+        self.assertEqual(self.site.site_title, "Test site")
 
     def test_public_metadata_reads_do_not_exhaust_login_quota(self):
         self.site.captcha_mode = "none"

@@ -324,6 +324,8 @@ services:
       - API_URL=http://django:8000
       - SETUP_CONFIG_DIR=/config
       - MEDIA_PATH=/var/www/media
+      - MEDIA_OWNER_UID=999
+      - MEDIA_OWNER_GID=999
       - POSTGRES_HOST=postgres
       - POSTGRES_PORT=5432
       - POSTGRES_DB=tibiknini
@@ -357,6 +359,8 @@ services:
       - API_URL=http://django-dev:8000
       - SETUP_CONFIG_DIR=/config
       - MEDIA_PATH=/app/media
+      - MEDIA_OWNER_UID=999
+      - MEDIA_OWNER_GID=999
       - AUTH_SECURE_COOKIES=false
       - POSTGRES_HOST=postgres-dev
       - POSTGRES_PORT=5432

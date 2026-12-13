@@ -13,7 +13,7 @@ RUN pip install --no-cache-dir --upgrade \
     pip==26.3.1 setuptools==84.1.0 wheel==0.46.2 jaraco-context==6.1.0
 
 # Create non-root user
-RUN groupadd -r celery && useradd -r -g celery celery
+RUN groupadd -r -g 999 celery && useradd -r -u 999 -g celery celery
 RUN mkdir -p /usr/src/app && chown celery:celery /usr/src/app
 
 # Builder stage

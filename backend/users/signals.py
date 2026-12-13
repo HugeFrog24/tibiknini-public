@@ -2,7 +2,7 @@ import logging
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
 from django.utils import timezone
@@ -24,6 +24,18 @@ def create_profile(sender, instance, created, **kwargs):
     if created and not hasattr(instance, "profile"):
         with transaction.atomic():
             Profile.objects.create(user=instance)
+
+
+@receiver(post_save, sender=User)
+def revoke_sessions_for_inactive_user(sender, instance, created, **kwargs):
+    if created or instance.is_active or not settings.BETTER_AUTH_CUTOVER:
+        return
+    # Moderation and staff deactivation must not leave a session that becomes
+    # usable again if the account is later reactivated.
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT to_regclass('public.session')")
+        if cursor.fetchone()[0]:
+            cursor.execute('DELETE FROM "session" WHERE "userId" = %s', [str(instance.uuid)])
 
 
 @receiver(post_save, sender=User)
