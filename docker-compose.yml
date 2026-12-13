@@ -72,7 +72,7 @@ services:
       CELERY_RESULT_BACKEND: "redis://redis:6379/0"
       REDIS_HOST: "redis"
       DEBUG: "False"
-      DOMAIN_NAME: boger.dev
+      DOMAIN_NAME: ${DOMAIN_NAME:-boger.dev}
       MEDIA_PATH: /var/www/media
       POSTGRES_DB: tibiknini
       POSTGRES_USER: postgres
@@ -83,7 +83,6 @@ services:
       BETTER_AUTH_CUTOVER: "true"
     secrets:
       - django_secret_key
-      - recaptcha_secret_key
     depends_on:
       redis:
         condition: service_started
@@ -174,13 +173,9 @@ services:
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
       SETUP_CONFIG_DIR: /config
-    command: celery -A backend worker -l info --uid=1000 --gid=1000
+    command: celery -A backend worker -l info
     secrets:
       - django_secret_key
-      - email_host
-      - email_port
-      - email_host_user
-      - email_host_password
     depends_on:
       - redis
       - postgres
@@ -255,13 +250,9 @@ services:
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
       SETUP_CONFIG_DIR: /config
-    command: celery -A backend beat -l info
+    command: sh -c "python wait_for_setup_migrations.py && exec celery -A backend beat -l info"
     secrets:
       - django_secret_key
-      - email_host
-      - email_port
-      - email_host_user
-      - email_host_password
     depends_on:
       - redis
       - postgres
@@ -289,7 +280,7 @@ services:
       POSTGRES_HOST: postgres-dev
       POSTGRES_PORT: 5432
       SETUP_CONFIG_DIR: /config
-    command: sh -c "python wait_for_dev_migrations.py && exec celery -A backend beat -l info"
+    command: sh -c "python wait_for_setup_migrations.py && exec celery -A backend beat -l info"
     user: celery
     networks:
       - app_network
@@ -328,7 +319,7 @@ services:
       - ./config:/config
     environment:
       - NODE_ENV=production
-      - DOMAIN_NAME=boger.dev
+      - DOMAIN_NAME=${DOMAIN_NAME:-boger.dev}
       - API_URL=http://django:8000
       - SETUP_CONFIG_DIR=/config
       - POSTGRES_HOST=postgres
@@ -406,8 +397,6 @@ services:
     volumes:
       - redis_data:/data
     command: redis-server --appendonly yes
-    ports:
-      - "6379:6379"
     networks:
       - app_network
 
@@ -425,8 +414,6 @@ services:
       - POSTGRES_USER=postgres
       - POSTGRES_PASSWORD=postgres
       - POSTGRES_DB=tibiknini
-    ports:
-      - "5432:5432"
     networks:
       - app_network
 
@@ -486,13 +473,3 @@ networks:
 secrets:
   django_secret_key:
     file: ./secrets/django_secret_key.txt
-  recaptcha_secret_key:
-    file: ./secrets/recaptcha_secret_key.txt
-  email_host:
-    file: ./secrets/email_host.txt
-  email_port:
-    file: ./secrets/email_port.txt
-  email_host_user:
-    file: ./secrets/email_host_user.txt
-  email_host_password:
-    file: ./secrets/email_host_password.txt

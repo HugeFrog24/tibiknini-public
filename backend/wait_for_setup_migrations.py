@@ -1,4 +1,4 @@
-"""Keep the local Celery beat service idle until the web wizard migrates the DB."""
+"""Keep Celery beat idle until the web wizard creates its schedule tables."""
 
 import os
 import time

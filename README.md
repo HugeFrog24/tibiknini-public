@@ -87,6 +87,16 @@ preserving the `DEV_DATA_DIR` bind directory.
 docker compose --profile prod up
 ```
 
+The production profile still needs `secrets/django_secret_key.txt` for Django's
+signing key. Configure CAPTCHA and SMTP through the web setup wizard; no
+reCAPTCHA or email secret files are needed to start the services. PostgreSQL
+and Redis are reachable only within the Compose network. The production
+PostgreSQL, Redis, media, and static mounts are legacy named volumes.
+Set `DOMAIN_NAME` to the actual site host when deploying outside the original
+`boger.dev` domain; the auth URL and Django host checks both use it.
+Plan and verify a data migration before replacing those mounts with host bind
+directories on a production host.
+
 ## TODO
 - [ ] Test the project in different configurations and environments to improve stability.
 
