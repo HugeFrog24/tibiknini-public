@@ -10,6 +10,7 @@ from api.permissions import IsVisibleOrAuthorOrStaff
 from .models import BlogPost, Comment, Like
 from .pagination import CustomPageNumberPagination
 from .serializers import BlogPostSerializer, CommentSerializer, LikeSerializer
+from .task_receipts import issue_task_receipt, resolve_task_receipt
 from .tasks import (
     process_blog_post_creation,
     process_blog_post_update,
@@ -29,6 +30,7 @@ class BlogPostTaskStatusView(generics.GenericAPIView):
     permission_classes = [IsAuthenticated]
     
     def get(self, request, task_id):
+        task_id = resolve_task_receipt(task_id, request.user, "post-create")
         try:
             result = AsyncResult(task_id)
             
@@ -70,6 +72,7 @@ class BlogPostUpdateTaskStatusView(generics.GenericAPIView):
     permission_classes = [IsAuthenticated]
     
     def get(self, request, pk, task_id):
+        task_id = resolve_task_receipt(task_id, request.user, "post-update", pk)
         try:
             result = AsyncResult(task_id)
             
@@ -111,6 +114,7 @@ class BlogPostDeleteTaskStatusView(generics.GenericAPIView):
     permission_classes = [IsAuthenticated]
     
     def get(self, request, pk, task_id):
+        task_id = resolve_task_receipt(task_id, request.user, "post-delete", pk)
         try:
             result = AsyncResult(task_id)
             
@@ -182,7 +186,7 @@ class BlogPostList(generics.ListCreateAPIView):
         task = process_blog_post_creation.delay(request.user.id, post_data)
         
         return Response({
-            'task_id': task.id,
+            'task_id': issue_task_receipt(task.id, request.user.id, "post-create"),
             'status': 'processing',
             'message': 'Blog post creation queued for processing'
         }, status=status.HTTP_202_ACCEPTED)
@@ -230,7 +234,7 @@ class BlogPostRetrieveUpdateDestroy(generics.RetrieveUpdateDestroyAPIView):
         task = process_blog_post_update.delay(instance.id, request.user.id, post_data)
         
         return Response({
-            'task_id': task.id,
+            'task_id': issue_task_receipt(task.id, request.user.id, "post-update", instance.id),
             'status': 'processing',
             'message': 'Blog post update queued for processing'
         }, status=status.HTTP_202_ACCEPTED)
@@ -258,7 +262,7 @@ class BlogPostRetrieveUpdateDestroy(generics.RetrieveUpdateDestroyAPIView):
         task = process_blog_post_deletion.delay(instance.id, request.user.id)
         
         return Response({
-            'task_id': task.id,
+            'task_id': issue_task_receipt(task.id, request.user.id, "post-delete", instance.id),
             'status': 'processing',
             'message': 'Blog post deletion queued for processing'
         }, status=status.HTTP_202_ACCEPTED)
@@ -343,6 +347,7 @@ class CommentTaskStatusView(generics.GenericAPIView):
     permission_classes = [IsAuthenticated]
     
     def get(self, request, post_id, task_id):
+        task_id = resolve_task_receipt(task_id, request.user, "comment", post_id)
         try:
             result = AsyncResult(task_id)
             
@@ -421,7 +426,7 @@ class CommentViewSet(viewsets.ModelViewSet):
         task = process_comment_creation.delay(request.user.id, post_id, comment_data)
         
         return Response({
-            'task_id': task.id,
+            'task_id': issue_task_receipt(task.id, request.user.id, "comment", int(post_id)),
             'status': 'processing',
             'message': 'Comment creation queued for processing'
         }, status=status.HTTP_202_ACCEPTED)
@@ -450,7 +455,7 @@ class CommentViewSet(viewsets.ModelViewSet):
         task = process_comment_update.delay(instance.id, request.user.id, comment_data)
         
         return Response({
-            'task_id': task.id,
+            'task_id': issue_task_receipt(task.id, request.user.id, "comment", instance.blog_post_id),
             'status': 'processing',
             'message': 'Comment update queued for processing'
         }, status=status.HTTP_202_ACCEPTED)
@@ -478,7 +483,7 @@ class CommentViewSet(viewsets.ModelViewSet):
         task = process_comment_deletion.delay(instance.id, request.user.id)
         
         return Response({
-            'task_id': task.id,
+            'task_id': issue_task_receipt(task.id, request.user.id, "comment", instance.blog_post_id),
             'status': 'processing',
             'message': 'Comment deletion queued for processing'
         }, status=status.HTTP_202_ACCEPTED)

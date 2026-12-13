@@ -1,11 +1,14 @@
+import time
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
+from django.conf import settings
 from django.test import TestCase
 from rest_framework.test import APIClient
 
 from blog.models import BlogPost, Comment
+from blog.task_receipts import issue_task_receipt, resolve_task_receipt
 from core.models import SiteInfo
 from moderation.models import ContentReport, ReportReason
 
@@ -38,6 +41,9 @@ class PermissionMatrixTests(TestCase):
         )
         Comment.objects.create(blog_post=cls.draft, author=cls.author, content="Draft comment")
         Comment.objects.create(blog_post=cls.hidden, author=cls.author, content="Hidden post comment")
+        cls.comment = Comment.objects.create(
+            blog_post=cls.post, author=cls.author, content="Public comment"
+        )
         cls.reason = ReportReason.objects.create(name="Spam")
         content_type = ContentType.objects.get_for_model(BlogPost)
         cls.reader_report = ContentReport.objects.create(
@@ -244,3 +250,105 @@ class PermissionMatrixTests(TestCase):
                     client = self.client_for(user)
                     response = getattr(client, method)(path, body, format="json") if body is not None else client.delete(path)
                     self.assertEqual(response.status_code, expected)
+
+    def test_blog_task_status_rejects_unsigned_ids(self):
+        paths = (
+            "/api/blog/posts/task-status/old-task-id/",
+            f"/api/blog/posts/id/{self.post.id}/task-status/old-task-id/",
+            f"/api/blog/posts/id/{self.post.id}/delete-task-status/old-task-id/",
+            f"/api/blog/posts/id/{self.post.id}/comments/task-status/old-task-id/",
+        )
+        with patch("blog.views.AsyncResult") as result:
+            result.return_value.ready.return_value = False
+            for path in paths:
+                with self.subTest(path=path):
+                    self.assertEqual(self.client_for(self.author).get(path).status_code, 404)
+            result.assert_not_called()
+
+    def test_blog_task_receipts_follow_requester_and_route_scope(self):
+        cases = (
+            ("post-create", None, "/api/blog/posts/task-status/{receipt}/"),
+            ("post-update", self.post.id, f"/api/blog/posts/id/{self.post.id}/task-status/{{receipt}}/"),
+            ("post-delete", self.post.id, f"/api/blog/posts/id/{self.post.id}/delete-task-status/{{receipt}}/"),
+            ("comment", self.post.id, f"/api/blog/posts/id/{self.post.id}/comments/task-status/{{receipt}}/"),
+        )
+        with patch("blog.views.AsyncResult") as result:
+            result.return_value.ready.return_value = True
+            result.return_value.successful.return_value = True
+            result.return_value.get.return_value = {"success": True, "marker": "private result"}
+            for kind, post_id, path_template in cases:
+                receipt = issue_task_receipt(f"{kind}-celery-id", self.author.id, kind, post_id)
+                path = path_template.format(receipt=receipt)
+                for role, user, expected in (
+                    ("anonymous", None, 401),
+                    ("reader", self.reader, 404),
+                    ("requester", self.author, 200),
+                    ("staff", self.staff, 200),
+                    ("superuser", self.superuser, 200),
+                ):
+                    with self.subTest(kind=kind, role=role):
+                        response = self.client_for(user).get(path)
+                        self.assertEqual(response.status_code, expected)
+                        if expected == 200:
+                            self.assertEqual(response.data["result"]["marker"], "private result")
+            self.assertEqual(result.call_count, 12)
+
+    def test_blog_task_receipt_rejects_wrong_scope_tampering_and_expiry(self):
+        receipt = issue_task_receipt("celery-id", self.author.id, "post-update", self.post.id)
+        wrong_post = f"/api/blog/posts/id/{self.draft.id}/task-status/{receipt}/"
+        wrong_kind = f"/api/blog/posts/id/{self.post.id}/delete-task-status/{receipt}/"
+        altered_last_character = "X" if receipt[-1] != "X" else "Y"
+        tampered = f"/api/blog/posts/id/{self.post.id}/task-status/{receipt[:-1]}{altered_last_character}/"
+        with patch("blog.views.AsyncResult") as result:
+            for path in (wrong_post, wrong_kind, tampered):
+                with self.subTest(path=path):
+                    self.assertEqual(self.client_for(self.author).get(path).status_code, 404)
+            now = time.time()
+            with patch("django.core.signing.time.time", return_value=now + settings.CELERY_RESULT_EXPIRES + 1):
+                path = f"/api/blog/posts/id/{self.post.id}/task-status/{receipt}/"
+                self.assertEqual(self.client_for(self.author).get(path).status_code, 404)
+            result.assert_not_called()
+
+    def test_comment_task_receipt_belongs_to_commenter_not_post_author(self):
+        receipt = issue_task_receipt("reader-comment-task", self.reader.id, "comment", self.post.id)
+        path = f"/api/blog/posts/id/{self.post.id}/comments/task-status/{receipt}/"
+        with patch("blog.views.AsyncResult") as result:
+            result.return_value.ready.return_value = False
+            self.assertEqual(self.client_for(self.author).get(path).status_code, 404)
+            self.assertEqual(self.client_for(self.reader).get(path).status_code, 200)
+            result.assert_called_once_with("reader-comment-task")
+
+    def test_delete_task_status_survives_post_deletion(self):
+        post_id = self.post.id
+        receipt = issue_task_receipt("delete-celery-id", self.author.id, "post-delete", post_id)
+        self.post.delete()
+        with patch("blog.views.AsyncResult") as result:
+            result.return_value.ready.return_value = True
+            result.return_value.successful.return_value = True
+            result.return_value.get.return_value = {"success": True, "post_id": post_id}
+            response = self.client_for(self.author).get(
+                f"/api/blog/posts/id/{post_id}/delete-task-status/{receipt}/"
+            )
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.data["result"]["post_id"], post_id)
+
+    def test_blog_mutations_return_scoped_task_receipts(self):
+        comment_path = f"/api/blog/posts/id/{self.post.id}/comments/"
+        cases = (
+            ("blog.views.process_blog_post_creation.delay", "post", "/api/blog/posts/", {"title": "New", "content": "Body", "is_draft": True}, "post-create", None),
+            ("blog.views.process_blog_post_update.delay", "put", f"/api/blog/posts/id/{self.post.id}/", {"title": "Edited", "content": "Body", "is_draft": False}, "post-update", self.post.id),
+            ("blog.views.process_blog_post_deletion.delay", "delete", f"/api/blog/posts/id/{self.post.id}/", None, "post-delete", self.post.id),
+            ("blog.views.process_comment_creation.delay", "post", comment_path, {"content": "New"}, "comment", self.post.id),
+            ("blog.views.process_comment_update.delay", "put", f"{comment_path}{self.comment.id}/", {"content": "Edited"}, "comment", self.post.id),
+            ("blog.views.process_comment_deletion.delay", "delete", f"{comment_path}{self.comment.id}/", None, "comment", self.post.id),
+        )
+        for task_path, method, path, body, kind, post_id in cases:
+            with self.subTest(method=method, path=path), patch(task_path) as task:
+                task.return_value.id = f"{method}-{kind}-celery-id"
+                client = self.client_for(self.author)
+                response = getattr(client, method)(path, body, format="json") if body is not None else client.delete(path)
+                self.assertEqual(response.status_code, 202)
+                self.assertEqual(
+                    resolve_task_receipt(response.data["task_id"], self.author, kind, post_id),
+                    task.return_value.id,
+                )

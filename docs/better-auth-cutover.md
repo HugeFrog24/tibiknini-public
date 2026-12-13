@@ -52,6 +52,13 @@ password reset/change endpoints return 410 after cutover. The production proxy
 no longer exposes Django admin. Account deletion removes both user records and
 the Better Auth sessions and credential account.
 
+Blog and comment mutation responses return a signed, one-day task receipt in
+`task_id`. Treat it as opaque when polling. Status routes check the requester,
+task kind, and post ID before reading Celery's result; staff can inspect a
+known receipt. Raw Celery IDs issued before this change cannot be polled after
+deployment, although their queued work still runs. Let in-flight jobs finish
+before deploying if their status must remain visible.
+
 ## Deployment and rollback boundary
 
 This changes live authentication behavior and requires a database clone
