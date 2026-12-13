@@ -1,7 +1,5 @@
 import * as React from 'react';
-import ForgotPassword, { action } from "../components/ForgotPassword";
-
-export { action };
+import ForgotPassword from "../components/ForgotPassword";
 
 export default function ForgotPasswordPage() {
   return <ForgotPassword />;

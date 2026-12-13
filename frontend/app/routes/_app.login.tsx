@@ -5,7 +5,6 @@ import Typography from "@mui/material/Typography";
 import CircularProgress from "@mui/material/CircularProgress";
 import UserContext from "../contexts/UserContext";
 import api from "../utils/api";
-import { isAxiosError } from "axios";
 import { fetchCaptchaConfig } from "../utils/captcha.server";
 
 export async function loader() {
@@ -31,24 +30,26 @@ export default function LoginPage() {
 
   const handleLogin = async (username: string, password: string, recaptcha: string) => {
     try {
-      const response = await api.post('/auth/login/', {
-        username,
-        password,
-        recaptcha,
+      const response = await fetch('/api/better-auth/sign-in/username', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ username, password, recaptcha }),
       });
+      if (!response.ok) throw new Error('Invalid login credentials or CAPTCHA challenge.');
 
-      // Update user context with the logged-in user
-      updateUser(response.data.user);
+      // Django's CSRF cookie is needed for existing protected API writes.
+      await fetch('/api/set-csrf-token/', { credentials: 'include' });
+      const profile = await api.get('/users/me/');
+
+      updateUser(profile.data);
       
       // Navigate to home page
       navigate('/');
       
       return { success: true };
     } catch (error) {
-      if (isAxiosError(error) && error.response) {
-        throw new Error(error.response.data.detail || "Login failed");
-      }
-      throw new Error("Login failed. Please check your credentials.");
+      throw error instanceof Error ? error : new Error("Login failed. Please check your credentials.");
     }
   };
   

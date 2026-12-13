@@ -3,6 +3,8 @@
 /backend/staticfiles/
 dumps/
 secrets/
+config/
+auth-data/
 .env.prod
 .env.dev
 cloudflare/

@@ -10,17 +10,12 @@ import {
 } from '@mui/material';
 import { useNavigate, useSearchParams } from 'react-router';
 import { showErrorToast, showToastMessage, ACTIONS } from '../constants/Constants';
-import api from '../utils/api';
+import { authClient } from '../auth/auth-client';
 import { 
     PasswordValidation,
     validatePassword,
     validatePasswordMatch
 } from '../utils/passwordValidation';
-
-interface ResetPasswordFormData {
-    token: string | null;
-    new_password: string;
-}
 
 export default function ResetPassword() {
     const [searchParams] = useSearchParams();
@@ -57,12 +52,9 @@ export default function ResetPassword() {
         setIsLoading(true);
 
         try {
-            const data: ResetPasswordFormData = {
-                token,
-                new_password: newPassword,
-            };
-
-            await api.post('/users/password-reset/confirm/', data);
+            if (!token) throw new Error('Invalid reset link');
+            const { error } = await authClient.resetPassword({ token, newPassword });
+            if (error) throw new Error(error.message || 'Invalid or expired reset link');
             
             showToastMessage('AUTH', 'PASSWORD_RESET_SUCCESS');
             navigate('/login', { state: { reason: ACTIONS.REDIRECT.PASSWORD_RESET_SUCCESS } });

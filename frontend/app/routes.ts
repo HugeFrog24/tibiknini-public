@@ -1,6 +1,8 @@
 import { index, layout, prefix, route, type RouteConfig } from "@react-router/dev/routes";
 
 export default [
+  route("api/better-auth/*", "routes/api.better-auth.$.ts"),
+  route("internal/auth/session", "routes/internal.auth.session.ts"),
   layout("routes/_app.tsx", [
     index("routes/_app._index.tsx"),
     ...prefix("blog", [index("routes/_app.blog._index.tsx")]),

@@ -15,22 +15,30 @@ server {
         internal;
     }
 
+    location ^~ /internal/ {
+        return 404;
+    }
+
+    location ^~ /api/better-auth/ {
+        proxy_pass http://frontend:3000;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
     location / {
         proxy_pass http://frontend:3000;
         proxy_connect_timeout 3s;
         error_page 502 503 504 /_gateway-error.html;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 
-    # Redirect /admin to /admin/ (with trailing slash)
-    location = /admin {
-        return 301 $scheme://$host/admin/;
-    }
-
-    location /admin/ {
+    location /api/ {
         proxy_pass http://django:8000;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
@@ -38,8 +46,11 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 
-    location /api/ {
+    location /ws/ {
         proxy_pass http://django:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;

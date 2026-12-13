@@ -24,6 +24,7 @@ import type { SxProps, Theme } from '@mui/material';
 import api from '../utils/api';
 import UserContext from '../contexts/UserContext';
 import { handleLogout as handleLogoutUtil } from '../utils/auth';
+import { authClient } from '../auth/auth-client';
 import ProfileImage from './ProfileImage';
 import { PasswordField, validatePassword, validatePasswordMatch } from '../utils/passwordValidation';
 
@@ -215,11 +216,12 @@ export default function ProfileSettings() {
 
     setChangingPassword(true);
     try {
-      await api.post('/users/me/change-password/', {
-        old_password: oldPassword,
-        new_password: newPassword,
-        confirm_password: confirmPassword,
+      const { error } = await authClient.changePassword({
+        currentPassword: oldPassword,
+        newPassword,
+        revokeOtherSessions: true,
       });
+      if (error) throw new Error(error.message || 'Password change failed');
       
       setChangePasswordOpen(false);
       setOldPassword('');
@@ -232,7 +234,7 @@ export default function ProfileSettings() {
       });
     } catch (error: any) {
       console.error('Error changing password:', error);
-      const errorMessage = error.response?.data?.error || 'Failed to change password. Please try again.';
+      const errorMessage = error instanceof Error ? error.message : 'Failed to change password. Please try again.';
       setNotification({
         open: true,
         message: Array.isArray(errorMessage) ? errorMessage.join(' ') : errorMessage,

@@ -18,6 +18,7 @@ from dotenv import load_dotenv
 from rest_framework import generics, status
 from rest_framework.decorators import api_view
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -27,6 +28,7 @@ from navbar.models import NavbarItem
 
 from .serializers import NavbarItemSerializer
 from .utils import get_setup_status
+from .utils.setup import get_setup_env_path
 from .utils.recaptcha import verify_recaptcha
 
 User = get_user_model()
@@ -59,6 +61,8 @@ class NavbarItemList(generics.ListAPIView):
 
 class ReCaptchaLoginView(APIView):
     def post(self, request, *args, **kwargs):
+        if settings.BETTER_AUTH_CUTOVER:
+            return JsonResponse({"detail": "Use Better Auth login."}, status=410)
         username = request.data.get("username")
         password = request.data.get("password")
         recaptcha_token = request.data.get("recaptcha")
@@ -88,6 +92,14 @@ class ReCaptchaLoginView(APIView):
             )
 
 
+class LegacyAuthLogoutView(APIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        return JsonResponse({"detail": "Use Better Auth logout."}, status=410)
+
+
 class CaptchaConfigView(APIView):
     throttle_classes = []
 
@@ -110,7 +122,8 @@ class SetupView(SetupWriteGuard, APIView):
         db_password = request.data.get("db_password")
 
         # Write database settings to .env file
-        env_path = Path(settings.BASE_DIR) / ".env"
+        env_path = get_setup_env_path()
+        env_path.parent.mkdir(parents=True, exist_ok=True)
         if not env_path.exists():
             env_path.touch()
 
@@ -212,7 +225,7 @@ class SetupSiteInfoView(SetupWriteGuard, APIView):
                 site_info.recaptcha_site_key = site_key if captcha_mode == "recaptcha" else ""
                 site_info.save()
 
-            env_path = Path(settings.BASE_DIR) / ".env"
+            env_path = get_setup_env_path()
             lines = env_path.read_text().splitlines() if env_path.exists() else []
             lines = [line for line in lines if not line.startswith("RECAPTCHA_SECRET_KEY=")]
             if captcha_mode == "recaptcha":

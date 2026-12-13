@@ -169,12 +169,6 @@ const NavigationBar: React.FC<NavigationBarProps> = ({ toggleDarkMode, siteTitle
                   </ListItemIcon>
                   <ListItemText>Reports</ListItemText>
                 </MenuItem>
-                <MenuItem onClick={() => { handleClose(); navigate("/admin/"); }}>
-                  <ListItemIcon>
-                    <SettingsIcon fontSize="small" />
-                  </ListItemIcon>
-                  <ListItemText>Admin console</ListItemText>
-                </MenuItem>
               </>
             )}
             <MenuItem onClick={() => { handleClose(); navigate("/settings"); }}>

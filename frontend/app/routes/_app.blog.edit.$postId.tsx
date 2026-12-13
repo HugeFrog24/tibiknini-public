@@ -2,12 +2,12 @@ import React, { useContext, useEffect } from 'react';
 import { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { useLoaderData, useNavigate } from "react-router";
 import BlogPostForm from "../components/BlogPostForm";
-import { fetchPublicBlogPost } from "../utils/server-fetch";
+import { fetchAuthenticatedUser, fetchPublicBlogPost } from "../utils/server-fetch";
 import type { LoaderData } from "../routes/_app";
 import UserContext from "../contexts/UserContext";
 import { ACTIONS } from "../constants/Constants";
 
-export async function loader({ params }: LoaderFunctionArgs) {
+export async function loader({ params, request }: LoaderFunctionArgs) {
   const { postId } = params;
   
   if (!postId) {
@@ -15,7 +15,13 @@ export async function loader({ params }: LoaderFunctionArgs) {
   }
 
   try {
-    const post = await fetchPublicBlogPost(postId);
+    const [post, user] = await Promise.all([
+      fetchPublicBlogPost(postId),
+      fetchAuthenticatedUser(request),
+    ]);
+    if (!user || !(user.is_staff || user.id === post.author.id)) {
+      throw new Response("Forbidden", { status: 403 });
+    }
     return { post };
   } catch (error) {
     if (error instanceof Response) throw error;

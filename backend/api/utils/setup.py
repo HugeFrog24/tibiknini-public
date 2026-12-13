@@ -9,8 +9,13 @@ from dotenv import load_dotenv
 from core.models import SiteInfo, SMTPSettings
 
 
+def get_setup_env_path():
+    config_dir = getattr(settings, "SETUP_CONFIG_DIR", None)
+    return Path(config_dir) / "backend.env" if config_dir else Path(settings.BASE_DIR) / ".env"
+
+
 def get_setup_status():
-    env_path = Path(settings.BASE_DIR) / ".env"
+    env_path = get_setup_env_path()
     database_configured = False
     superuser_exists = False
     site_title_set = False

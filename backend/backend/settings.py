@@ -20,6 +20,11 @@ load_dotenv(override=True)
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+SETUP_CONFIG_DIR = os.getenv("SETUP_CONFIG_DIR")
+if SETUP_CONFIG_DIR:
+    load_dotenv(Path(SETUP_CONFIG_DIR) / "backend.env", override=True)
+AUTH_BRIDGE_URL = os.getenv("AUTH_BRIDGE_URL", "http://frontend:3000/internal/auth/session")
+BETTER_AUTH_CUTOVER = os.getenv("BETTER_AUTH_CUTOVER", "False") in ("true", "True", "TRUE")
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/4.2/howto/deployment/checklist/
@@ -52,7 +57,8 @@ else:
     ALLOWED_HOSTS = ["django", os.getenv("DOMAIN_NAME")]
     CSRF_COOKIE_SECURE = True
     SESSION_COOKIE_SECURE = True
-    CSRF_COOKIE_HTTPONLY = True
+    # The browser sends the CSRF cookie value in X-CSRFToken for protected API writes.
+    CSRF_COOKIE_HTTPONLY = False
 
 AUTHENTICATION_BACKENDS = [
     "django.contrib.auth.backends.ModelBackend",
@@ -248,7 +254,7 @@ REST_FRAMEWORK = {
     # Nginx appends the client address as the final X-Forwarded-For hop.
     "NUM_PROXIES": 1,
     "DEFAULT_AUTHENTICATION_CLASSES": (
-        "rest_framework.authentication.SessionAuthentication",
+        "api.authentication.BetterAuthSessionAuthentication",
     ),
     "DEFAULT_RENDERER_CLASSES": ("rest_framework.renderers.JSONRenderer",),
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",

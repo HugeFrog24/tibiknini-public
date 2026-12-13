@@ -1,4 +1,5 @@
 from django.contrib.auth import views as auth_views
+from django.conf import settings
 from django.urls import include, path
 
 from core.views import PrivacyPolicyView, TermsOfServiceView
@@ -8,6 +9,7 @@ from .views import (
     CreateSuperUserView,
     NavbarItemList,
     ReCaptchaLoginView,
+    LegacyAuthLogoutView,
     SetupEmailView,
     SetupSiteInfoView,
     SetupStatusView,
@@ -32,7 +34,7 @@ urlpatterns = [
     path("set-csrf-token/", set_csrf_token, name="set_csrf_token"),
     path("auth/login/", ReCaptchaLoginView.as_view(), name="login"),
     path("auth/captcha-config/", CaptchaConfigView.as_view(), name="captcha_config"),
-    path("auth/logout/", auth_views.LogoutView.as_view(), name="logout"),
+    path("auth/logout/", LegacyAuthLogoutView.as_view() if settings.BETTER_AUTH_CUTOVER else auth_views.LogoutView.as_view(), name="logout"),
     path("setup/", SetupView.as_view(), name="setup"),
     path("setup/status/", SetupStatusView.as_view(), name="setup_status"),
     path("setup/site-info/", SetupSiteInfoView.as_view(), name="setup_site_info"),

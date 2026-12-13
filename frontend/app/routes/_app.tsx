@@ -33,6 +33,16 @@ export const middleware: Route.MiddlewareFunction[] = [
       throw redirect('/setup');
     }
 
+    const protectedRoute = pathname === '/settings' || pathname === '/reports' ||
+      pathname === '/blog/posts/new' || pathname.startsWith('/blog/edit/');
+    if (complete && protectedRoute) {
+      const user = await fetchAuthenticatedUser(request).catch(() => null);
+      if (!user) throw redirect('/login');
+      if (pathname === '/reports' && !user.is_staff) {
+        throw new Response('Forbidden', { status: 403 });
+      }
+    }
+
     return next();
   },
 ];

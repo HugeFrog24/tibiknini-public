@@ -1,16 +1,13 @@
 import type { NavigateFunction } from "react-router";
+import { authClient } from "../auth/auth-client";
 
 export const handleLogout = async (
   navigate: NavigateFunction,
   updateUser: (user: null) => void
 ) => {
   try {
-    const response = await fetch("/api/auth/logout/", {
-      method: "POST",
-      credentials: "include",
-    });
-
-    if (response.ok) {
+    const { error } = await authClient.signOut();
+    if (!error) {
       updateUser(null);
       navigate("/login");
     }

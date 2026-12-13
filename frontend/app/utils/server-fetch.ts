@@ -25,9 +25,8 @@ export async function fetchSiteTitle() {
 }
 
 export async function fetchAuthenticatedUser(request: Request) {
-  // Anonymous page views should not consume the authentication API's
-  // shared anonymous throttle bucket on every server render.
-  if (!/(?:^|;\s*)sessionid=/.test(request.headers.get('Cookie') || '')) {
+  // Anonymous page views should not call the protected profile API.
+  if (!/(?:^|;\s*)(?:__Secure-)?better-auth\.session_token=/.test(request.headers.get('Cookie') || '')) {
     return null;
   }
   return fetchFromApi('/users/me/', {

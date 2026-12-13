@@ -9,6 +9,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.cache import cache
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.core.mail import send_mail
+from django.db import connection, transaction
 from django.http import JsonResponse
 from django.template.loader import render_to_string
 from django.utils import timezone
@@ -258,14 +259,25 @@ class ProfileDeleteView(generics.DestroyAPIView):
 
     def perform_destroy(self, instance):
         user = instance.user
-        instance.delete()
-        user.delete()
+        with transaction.atomic():
+            if settings.BETTER_AUTH_CUTOVER:
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        "DELETE FROM auth_legacy_user_map WHERE legacy_user_id = %s",
+                        [user.id],
+                    )
+                    # Better Auth cascades credential accounts and sessions.
+                    cursor.execute('DELETE FROM "user" WHERE id = %s', [str(user.uuid)])
+            instance.delete()
+            user.delete()
 
 
 class ChangePasswordView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
+        if settings.BETTER_AUTH_CUTOVER:
+            return Response({"detail": "Use Better Auth password change."}, status=410)
         user = request.user
         old_password = request.data.get("old_password")
         new_password = request.data.get("new_password")
@@ -327,6 +339,8 @@ class RequestPasswordResetView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
+        if settings.BETTER_AUTH_CUTOVER:
+            return Response({"detail": "Use Better Auth password reset."}, status=410)
         email = request.data.get("email")
         try:
             user = User.objects.get(email=email)
@@ -388,6 +402,8 @@ class ResetPasswordView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
+        if settings.BETTER_AUTH_CUTOVER:
+            return Response({"detail": "Use Better Auth password reset."}, status=410)
         token = request.data.get("token")
         new_password = request.data.get("new_password")
 
