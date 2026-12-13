@@ -67,6 +67,9 @@ if DEBUG:
     load_dotenv()
 else:
     ALLOWED_HOSTS = ["django", os.getenv("DOMAIN_NAME")]
+    # Production Django is reachable only through Nginx, which overwrites this
+    # header with its verified client-facing scheme.
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     CSRF_COOKIE_SECURE = True
     SESSION_COOKIE_SECURE = True
     # The browser sends the CSRF cookie value in X-CSRFToken for protected API writes.

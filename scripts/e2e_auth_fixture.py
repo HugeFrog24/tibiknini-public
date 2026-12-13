@@ -1,7 +1,9 @@
 """Django-side fixture operations for the disposable live auth matrix."""
 
 import json
+import os
 import sys
+from pathlib import Path
 
 from django.contrib.auth import get_user_model
 from django.conf import settings
@@ -15,8 +17,16 @@ data = json.load(sys.stdin)
 action = data["action"]
 User = get_user_model()
 
-if not settings.DEBUG or connection.settings_dict["NAME"] != "tibiknini_dev":
-    raise RuntimeError("Live auth fixtures require the disposable dev database")
+dev_stack = settings.DEBUG and connection.settings_dict["NAME"] == "tibiknini_dev"
+release_clone = (
+    not settings.DEBUG
+    and connection.settings_dict["NAME"] == "restored_site"
+    and settings.SETUP_CONFIG_DIR == "/config"
+    and os.getenv("E2E_ISOLATED_STACK") == "tibiknini-restore-deploy"
+    and (Path("/config") / ".allow-e2e-auth-matrix").read_text().strip() == "tibiknini-restore-deploy"
+)
+if not (dev_stack or release_clone):
+    raise RuntimeError("Live auth fixtures require an explicitly marked disposable database")
 
 if action == "create":
     with transaction.atomic():

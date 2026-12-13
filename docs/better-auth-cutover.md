@@ -63,14 +63,29 @@ before deploying if their status must remain visible.
 
 Run `node scripts/e2e_auth_matrix.mjs` against the disposable development
 Compose stack on `127.0.0.1:8080`, with Mailpit on `127.0.0.1:8025` and CAPTCHA
-disabled in the web wizard. The fixture script refuses databases other than
-`tibiknini_dev` and requires Django `DEBUG`. It creates uniquely named users
+disabled in the web wizard. The fixture accepts `tibiknini_dev` with Django
+`DEBUG`, or the isolated `restored_site` clone only when the production stack
+identifier and a marker in `/config` agree. It creates uniquely named users
 and content, then removes them. The run exercises real Better Auth sessions
 through Nginx for anonymous, reader, author, staff, and superuser roles:
 protected pages and React Router data routes; Django API reads and CSRF
 writes; report visibility and review; staff promotion and demotion on an
 existing session; Django deactivation; Mailpit password reset and old-session
 revocation; and account registration and deletion in both user stores.
+
+On 2026-12-14, the full matrix passed on the local HTTPS release-image stack
+using the restored September 2024 database clone, Mailpit, and a process-local
+DNS override for `boger.dev` to loopback. A disposable certificate covered that
+host; no request reached the live site. This exercised secure Better Auth
+cookies, the configured Django host, CSRF, WebSocket origin checks, reset,
+deactivation, and deletion. An earlier run exposed account registration's
+comparison of the public HTTPS origin with the frontend's internal HTTP URL.
+The origin check now uses Nginx's overwritten `X-Forwarded-Proto` and forwarded
+Host. Django likewise uses that header for `request.is_secure()` in production.
+The production Nginx container currently publishes HTTP port 80 only. Before a
+live deployment, configure and verify TLS termination at Nginx, or explicitly
+design a trusted outer-proxy path that preserves the verified public scheme;
+the local TLS template is test-only.
 
 Presence WebSockets require an explicit same-site origin. The development
 allowlist uses the configured `DEV_WEB_PORT`; production uses `DOMAIN_NAME`

@@ -13,7 +13,13 @@ export class AccountInputError extends Error {
 
 export function requireSameOrigin(request: Request) {
   const origin = request.headers.get("origin");
-  if (!origin || origin !== new URL(request.url).origin) {
+  // The public request is HTTPS even though Nginx forwards it to the app over
+  // HTTP. Nginx replaces this header, so the browser cannot choose its value.
+  const forwardedProto = request.headers.get("x-forwarded-proto");
+  const protocol = forwardedProto || new URL(request.url).protocol.slice(0, -1);
+  const host = request.headers.get("host") || new URL(request.url).host;
+  if ((protocol !== "http" && protocol !== "https") ||
+      !origin || origin !== `${protocol}://${host}`) {
     throw new Response("Invalid request origin", { status: 403 });
   }
 }

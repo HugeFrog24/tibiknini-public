@@ -70,8 +70,11 @@ the signed-in session, auth secrets, static assets, and media survived.
 
 ## Limits before a live deployment
 
-This was a loopback HTTP rehearsal with a local SMTP sink. It does not prove
-TLS termination, HSTS, or delivery through a real mail provider. Django's
+This restore rehearsal used loopback HTTP and a local SMTP sink. A subsequent
+release-image auth matrix passed over local HTTPS with the restored clone and
+the public domain mapped to loopback for that test process. The production
+Compose file still requires a reviewed TLS termination design. Neither run
+proves HSTS or delivery through a real mail provider. Django's
 `check --deploy` reported `security.W004` (HSTS unset) and `security.W008`
 (SSL redirect unset); the live proxy topology should be decided before
 changing those settings. Docker Desktop's Windows bind mount reported mode

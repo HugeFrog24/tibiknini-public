@@ -1,4 +1,4 @@
-// Run against the disposable dev Compose stack: node scripts/e2e_auth_matrix.mjs
+// Run against an explicitly marked disposable stack: node scripts/e2e_auth_matrix.mjs
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -91,7 +91,8 @@ async function login(user) {
     method: "POST", body: { username: user.username, password: user.password },
   });
   status(`${user.username} sign-in`, response, 200);
-  assert.ok(jar.get("better-auth.session_token"), "Better Auth session cookie missing");
+  assert.ok(jar.get("better-auth.session_token") || jar.get("__Secure-better-auth.session_token"),
+    "Better Auth session cookie missing");
   const profile = await request(jar, "/api/users/me/");
   status(`${user.username} bridged profile`, profile, 200);
   assert.equal(profile.json.username, user.username);
