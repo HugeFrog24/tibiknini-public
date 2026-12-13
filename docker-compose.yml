@@ -88,6 +88,7 @@ services:
         condition: service_started
       postgres:
         condition: service_healthy
+    command: sh -c "python manage.py collectstatic --noinput && exec daphne -b 0.0.0.0 -p 8000 backend.asgi:application"
     healthcheck:
       test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 2).close()"]
       interval: 5s
@@ -413,7 +414,7 @@ services:
     image: postgres:15-alpine
     profiles: ["prod"]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 3s
       retries: 12
@@ -450,7 +451,7 @@ services:
     volumes:
       - ${DEV_DATA_DIR:-./dev-data}/postgres:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U tibiknini_dev -d tibiknini_dev"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U tibiknini_dev -d tibiknini_dev"]
       interval: 5s
       timeout: 3s
       retries: 12

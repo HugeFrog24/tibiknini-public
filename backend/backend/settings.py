@@ -259,7 +259,7 @@ CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
 STATIC_URL = "/django-static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
-MEDIA_ROOT = "/usr/src/app/media"  # Directory where uploaded media is saved.
+MEDIA_ROOT = os.getenv("MEDIA_PATH") or "/usr/src/app/media"
 MEDIA_URL = "/media/"  # Public URL at the browser
 
 # Default email settings - will be configured by CoreConfig when Django is ready

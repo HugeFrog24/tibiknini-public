@@ -112,3 +112,7 @@ could not be tested. The known disposable PBKDF2 fixture exercised that code
 path; archived identities exercised reset and post-reset login. Background
 email tasks were outside this isolated auth proof because no Celery worker or
 Redis broker was started for the clone.
+
+A later production-image rehearsal with a fresh bind-mounted restore, web SMTP
+setup, Better Auth schema check, media, and restart checks is recorded in
+[deployment-restore-rehearsal.md](deployment-restore-rehearsal.md).
