@@ -38,11 +38,11 @@ and username plugin to rehearse that schema migration on a database clone.
 
 The first username login or reset request imports that active Django user
 transactionally. Better Auth uses the existing Django UUID, username, email,
-and PBKDF2 hash. The existing Django registration form remains in service;
-its newly registered users are imported on first login. Users marked for a
-password change must complete a Better Auth reset before login. Inactive users
-cannot sign in or request a reset. Imported users are not marked as email
-verified without proof from the old database.
+and PBKDF2 hash. The React Router registration route creates Django and Better
+Auth records together; previously archived users are imported on first login
+or reset. Users marked for a password change must complete a Better Auth reset
+before login. Inactive users cannot sign in or request a reset. Imported users
+are not marked as email verified without proof from the old database.
 
 Password reset email uses the SMTP host or local mail sink saved by the wizard.
 The reset destination is restricted to this site's `/reset-password` page;
