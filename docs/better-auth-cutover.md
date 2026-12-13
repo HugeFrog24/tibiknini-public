@@ -88,10 +88,11 @@ working SMTP delivery test before a production deployment. GitHub image
 publishing and VPS deployment remain manual. The hosted checks currently
 cannot start because of the GitHub account billing lock.
 
-The Django password hash is copied to Better Auth but is not updated when a
-user later changes or resets a password there. A rollback to old Django login
-must first force resets or migrate the new hashes; otherwise an earlier Django
-password could still work. Do not treat a Git revert alone as an auth rollback.
+The Django password hash is copied to Better Auth. When a user later changes
+or resets a password there, the Django hash is replaced with an unusable value.
+A rollback to old Django login must first force resets or migrate the new
+credentials; otherwise those users cannot sign in. Do not treat a Git revert
+alone as an auth rollback.
 Registration requests now enter through React Router, while Django still
 owns the content identity and deletion rules. The remaining unification work
 is moving content routes and administration out of Django, then retiring the
