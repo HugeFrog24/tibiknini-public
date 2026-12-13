@@ -64,3 +64,40 @@ normalizer and this migration sequence are therefore required for these two
 files. The September dump contains no SMTP settings, Django sessions, or
 comment rows; those cannot be recovered from it. Keep the original files and
 their checksums as the source of truth.
+
+## Better Auth rehearsal on the later September dump
+
+On 13 December 2026, the later `dumps/` copy was restored again into a fresh
+PostgreSQL 15 database on a separate host bind mount. The normalized dump
+loaded with `psql -1 -v ON_ERROR_STOP=1`, current Django migrations completed,
+and the pinned Better Auth CLI migrated and checked its schema. The isolated
+Django and React Router servers used only this clone. Mailpit intercepted
+password reset messages. No archived password, email address, or session token
+was printed by the probe.
+
+| Check | Result |
+| --- | --- |
+| Archived users and roles | Three active users; two staff, including one superuser. No archived inactive user. |
+| First-login import | A disposable Django PBKDF2 user signed in through the current username route. The Better Auth ID matched its Django UUID, and Django's session bridge returned the same profile. |
+| Archived-user import | All three archived accounts imported through the current password-reset route, then signed in with newly set passwords. Each map matched the Django UUID, retained the original staff flags, and began with unverified email. |
+| Inactive behavior | A disposable inactive user could neither sign in nor import; reactivation allowed first login. Deactivating one imported archived account revoked its session and blocked another sign-in. |
+| Content relations | All ten posts, five likes, four follows, and two post-tag links still reached mapped users. The three archived profiles remained linked. Deactivation did not remove content. |
+| Database integrity | No UUID mapping mismatch, unvalidated foreign key, or inactive session remained. The checked user and post sequences stayed above their maximum IDs. All three referenced media paths were in the six-file December 2023 media archive. |
+
+The archive needs two explicit recovery choices before the runtime can be used.
+It has no SMTP row, so the rehearsal completed the **web email setup step**
+using Mailpit. It also has no CAPTCHA keys. The newer migration assigns the
+restored site `recaptcha` mode, which correctly makes login return `503` while
+the secret is absent. Only on the disposable clone, the probe explicitly
+changed that mode to `none` before testing login. An operator restoring a live
+site must provide working reCAPTCHA keys or explicitly opt out. The current
+setup UI considers the restored site complete after email setup, leaving no
+web recovery route for this choice; that is a remaining restore UX blocker.
+The archive also lacks `backend.env`, so database configuration and auth
+secrets must be recreated or recovered separately before serving it.
+
+Archived plaintext passwords are unavailable, so their original passwords
+could not be tested. The known disposable PBKDF2 fixture exercised that code
+path; archived identities exercised reset and post-reset login. Background
+email tasks were outside this isolated auth proof because no Celery worker or
+Redis broker was started for the clone.
