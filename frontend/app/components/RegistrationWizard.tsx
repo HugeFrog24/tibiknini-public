@@ -357,7 +357,7 @@ export default function RegistrationWizard({ recaptchaSiteKey }: RegistrationWiz
                 <Button
                   type="submit"
                   variant="contained"
-                  disabled={isSubmitting}
+                  disabled={!isBrowser || isSubmitting}
                 >
                   {activeStep === steps.length - 2 ? (isSubmitting ? 'Submitting...' : 'Finish') : 'Next'}
                 </Button>
