@@ -44,7 +44,7 @@ interface RegistrationStep {
 }
 
 interface RegistrationWizardProps {
-  recaptchaSiteKey: string;
+  recaptchaSiteKey: string | null;
 }
 
 export default function RegistrationWizard({ recaptchaSiteKey }: RegistrationWizardProps) {
@@ -141,7 +141,11 @@ export default function RegistrationWizard({ recaptchaSiteKey }: RegistrationWiz
       try {
         await currentValidationSchema.validate(values, { abortEarly: false });
         if (activeStep === steps.length - 2) {
-          recaptchaRef.current?.execute();
+          if (recaptchaSiteKey) {
+            recaptchaRef.current?.execute();
+          } else {
+            await finalizeRegistration('');
+          }
         } else {
           handleNext();
         }
@@ -330,7 +334,7 @@ export default function RegistrationWizard({ recaptchaSiteKey }: RegistrationWiz
 
               {renderFields()}
 
-              {isBrowser && (
+              {isBrowser && recaptchaSiteKey && (
                 <ReCAPTCHA
                   ref={recaptchaRef}
                   sitekey={recaptchaSiteKey}

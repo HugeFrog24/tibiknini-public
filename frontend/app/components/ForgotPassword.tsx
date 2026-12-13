@@ -3,6 +3,7 @@ import type { ActionFunctionArgs } from 'react-router';
 import { Form, useActionData, useNavigation } from 'react-router';
 import { Container, Grid, Box, TextField, Typography, Button, CircularProgress } from '@mui/material';
 import api from '../utils/api';
+import { isAxiosError } from 'axios';
 
 interface ActionData {
   errors?: {
@@ -25,7 +26,9 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   } catch (error) {
     return {
       errors: {
-        email: error.response?.data?.error || 'Failed to process password reset request.'
+        email: isAxiosError<{ error?: string }>(error)
+          ? error.response?.data?.error || 'Failed to process password reset request.'
+          : 'Failed to process password reset request.'
       }
     };
   }

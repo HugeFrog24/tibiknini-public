@@ -29,7 +29,7 @@ export const meta: MetaFunction<typeof loader, { 'routes/_app': LoaderData }> = 
     (match) => match.id === "routes/_app"
   )?.data as LoaderData | undefined;
   
-  const siteName = parentData?.siteData?.site_name || "Our Platform";
+  const siteName = parentData?.siteData?.site_name || "Tibiknini";
 
   if (!data?.post) {
     return [

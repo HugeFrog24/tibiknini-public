@@ -32,6 +32,11 @@ class SiteTitleView(generics.RetrieveUpdateAPIView):
     serializer_class = SiteTitleSerializer
     permission_classes = [IsAuthenticatedOrReadOnly]
 
+    def get_throttles(self):
+        # A page render reads this tiny public value; it must not consume the
+        # same quota as login or other API actions. Keep the default on writes.
+        return [] if self.request.method == "GET" else super().get_throttles()
+
     def get_object(self):
         return SiteInfo.objects.first()
 

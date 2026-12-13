@@ -26,7 +26,7 @@ export default function ErrorComponent({ error }: ErrorComponentProps) {
     ? errorCode 
     : 'Unknown';
   const errorInfo = errorData[validErrorCode];
-  const randomMessage = errorInfo.messages[Math.floor(Math.random() * errorInfo.messages.length)];
+  const message = errorInfo.message;
   const Icon = errorInfo.emoji;
 
   return (
@@ -45,7 +45,7 @@ export default function ErrorComponent({ error }: ErrorComponentProps) {
         <Icon sx={{ fontSize: 40 }} /> 
         Error {errorCode}
       </Typography>
-      <Typography variant="body1">{randomMessage}</Typography>
+      <Typography variant="body1">{message}</Typography>
       <meta name="robots" content="noindex"/>
       {errorCode && <meta httpEquiv="status" content={errorCode.toString()}/>}
     </Box>

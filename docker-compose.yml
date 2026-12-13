@@ -13,6 +13,9 @@ services:
       - media_volume:/var/www/media
     depends_on:
       - django
+      - frontend
+    networks:
+      - app_network
     restart: always
     environment:
       - SERVER_NAME=${SERVER_NAME:-_}  # Default to catch-all if not set
@@ -60,8 +63,12 @@ services:
       - django_secret_key
       - recaptcha_secret_key
     depends_on:
-      - redis
-      - postgres
+      redis:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+    networks:
+      - app_network
     restart: always
 
   django-dev:
@@ -89,8 +96,10 @@ services:
     networks:
       - app_network
     depends_on:
-      - redis
-      - postgres
+      redis:
+        condition: service_started
+      postgres:
+        condition: service_healthy
     secrets:
       - django_secret_key
       - recaptcha_secret_key
@@ -122,6 +131,8 @@ services:
       - redis
       - postgres
       - django
+    networks:
+      - app_network
     restart: always
 
   celery_worker-dev:
@@ -184,6 +195,8 @@ services:
       - redis
       - postgres
       - django
+    networks:
+      - app_network
     restart: always
 
   celery_beat-dev:
@@ -226,14 +239,14 @@ services:
     profiles: ["prod"]
     ports:
       - "3000:3000"
-    volumes:
-      - ./frontend:/app
-      - /app/node_modules
     environment:
       - NODE_ENV=production
       - DOMAIN_NAME=boger.dev
+      - API_URL=http://django:8000
     networks:
       - app_network
+    depends_on:
+      - django
 
   frontend-dev:
     build:
@@ -262,6 +275,11 @@ services:
 
   postgres:
     image: postgres:15-alpine
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
     volumes:
       - postgres_data:/var/lib/postgresql/data
     environment:

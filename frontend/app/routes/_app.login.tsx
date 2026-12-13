@@ -6,21 +6,10 @@ import CircularProgress from "@mui/material/CircularProgress";
 import UserContext from "../contexts/UserContext";
 import api from "../utils/api";
 import { isAxiosError } from "axios";
+import { fetchCaptchaConfig } from "../utils/captcha.server";
 
 export async function loader() {
-  const siteKey = process.env.VITE_RECAPTCHA_SITE_KEY;
-  const nodeEnv = process.env.NODE_ENV;
-  console.log('Environment:', nodeEnv);
-  console.log('VITE_RECAPTCHA_SITE_KEY:', siteKey);
-  
-  if (!siteKey) {
-    throw new Error('Missing VITE_RECAPTCHA_SITE_KEY environment variable');
-  }
-  
-  return {
-    RECAPTCHA_SITE_KEY: siteKey,
-    ENV: nodeEnv,
-  };
+  return fetchCaptchaConfig();
 }
 
 // Remove server-side action - login will be handled client-side
@@ -63,11 +52,11 @@ export default function LoginPage() {
     }
   };
   
-  if (!data.RECAPTCHA_SITE_KEY) {
+  if (data.mode === 'recaptcha' && !data.siteKey) {
     return (
       <div>
         <Typography color="error">
-          Error: ReCAPTCHA configuration is missing. Environment: {data.ENV}
+          Google reCAPTCHA is enabled, but its site key is missing. Configure it before logging in.
         </Typography>
       </div>
     );
@@ -84,7 +73,7 @@ export default function LoginPage() {
 
   return (
     <Login
-      recaptchaSiteKey={data.RECAPTCHA_SITE_KEY}
+      recaptchaSiteKey={data.siteKey}
       onLogin={handleLogin}
     />
   );

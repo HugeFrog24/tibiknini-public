@@ -1,5 +1,6 @@
 import logging
 import os
+import re
 import smtplib
 from datetime import datetime
 from email.mime.text import MIMEText
@@ -16,6 +17,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from dotenv import load_dotenv
 from rest_framework import generics, status
 from rest_framework.decorators import api_view
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -28,6 +30,18 @@ from .utils import get_setup_status
 from .utils.recaptcha import verify_recaptcha
 
 User = get_user_model()
+
+
+class SetupWriteGuard:
+    setup_step = None
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        setup_status = get_setup_status()
+        if all(setup_status.values()):
+            raise PermissionDenied("Setup is already complete.")
+        if self.setup_step and setup_status[self.setup_step]:
+            raise PermissionDenied("This setup step is already complete.")
 
 
 @ensure_csrf_cookie
@@ -74,7 +88,19 @@ class ReCaptchaLoginView(APIView):
             )
 
 
-class SetupView(APIView):
+class CaptchaConfigView(APIView):
+    throttle_classes = []
+
+    def get(self, request):
+        site_info = SiteInfo.objects.first()
+        mode = site_info.captcha_mode if site_info else "recaptcha"
+        site_key = site_info.recaptcha_site_key if site_info else ""
+        return JsonResponse({"mode": mode, "site_key": site_key if mode == "recaptcha" else ""})
+
+
+class SetupView(SetupWriteGuard, APIView):
+    setup_step = "database_configured"
+
     @transaction.non_atomic_requests
     def post(self, request, *args, **kwargs):
         db_host = request.data.get("db_host")
@@ -117,18 +143,22 @@ class SetupView(APIView):
 
         try:
             # Reload database settings
-            load_dotenv(env_path)
+            load_dotenv(env_path, override=True)
 
             # Update Django's database configuration
-            settings.DATABASES["default"] = {
-                "ENGINE": "django.db.backends.postgresql",
-                "NAME": os.getenv("POSTGRES_DB"),
-                "USER": os.getenv("POSTGRES_USER"),
-                "PASSWORD": os.getenv("POSTGRES_PASSWORD"),
-                "HOST": os.getenv("POSTGRES_HOST"),
-                "PORT": os.getenv("POSTGRES_PORT"),
-                "ATOMIC_REQUESTS": False,  # Disable atomic requests for setup
+            database_settings = {
+                "NAME": db_name,
+                "USER": db_user,
+                "PASSWORD": db_password,
+                "HOST": db_host,
+                "PORT": db_port,
             }
+            # Keep Django's normalized connection options. Replacing the whole
+            # dictionary drops defaults such as OPTIONS and breaks migrations.
+            settings.DATABASES["default"].update(database_settings)
+            connection = connections["default"]
+            connection.close()
+            connection.settings_dict.update(database_settings)
 
             # Run migrations
             call_command("migrate")
@@ -150,9 +180,25 @@ class SetupView(APIView):
             )
 
 
-class SetupSiteInfoView(APIView):
+class SetupSiteInfoView(SetupWriteGuard, APIView):
+    setup_step = "site_title_set"
+
     def post(self, request, *args, **kwargs):
         site_title = request.data.get("site_title")
+        captcha_mode = request.data.get("captcha_mode", "recaptcha")
+        site_key = request.data.get("recaptcha_site_key", "")
+        secret_key = request.data.get("recaptcha_secret_key", "")
+
+        if captcha_mode not in ("none", "recaptcha"):
+            return JsonResponse({"detail": "Invalid CAPTCHA mode."}, status=400)
+        if captcha_mode == "recaptcha" and not all(
+            re.fullmatch(r"[A-Za-z0-9_-]{1,255}", key or "")
+            for key in (site_key, secret_key)
+        ):
+            return JsonResponse(
+                {"detail": "Valid reCAPTCHA site and secret keys are required."},
+                status=400,
+            )
 
         try:
             # Run the custom load_site_info management command
@@ -162,7 +208,20 @@ class SetupSiteInfoView(APIView):
             site_info = SiteInfo.objects.first()
             if site_info:
                 site_info.site_title = site_title
+                site_info.captcha_mode = captcha_mode
+                site_info.recaptcha_site_key = site_key if captcha_mode == "recaptcha" else ""
                 site_info.save()
+
+            env_path = Path(settings.BASE_DIR) / ".env"
+            lines = env_path.read_text().splitlines() if env_path.exists() else []
+            lines = [line for line in lines if not line.startswith("RECAPTCHA_SECRET_KEY=")]
+            if captcha_mode == "recaptcha":
+                lines.append(f"RECAPTCHA_SECRET_KEY={secret_key}")
+            if env_path.exists() or captcha_mode == "recaptcha":
+                env_path.write_text("\n".join(lines) + "\n")
+                # Bind-mounted files inherit host permissions; chmod can fail
+                # on Windows-backed mounts even when the file is writable.
+            settings.RECAPTCHA_SECRET_KEY = secret_key if captcha_mode == "recaptcha" else None
 
             setup_status = get_setup_status()
 
@@ -178,7 +237,9 @@ class SetupSiteInfoView(APIView):
             )
 
 
-class CreateSuperUserView(APIView):
+class CreateSuperUserView(SetupWriteGuard, APIView):
+    setup_step = "superuser_exists"
+
     def post(self, request, *args, **kwargs):
         admin_username = request.data.get("admin_username")
         admin_email = request.data.get("admin_email")
@@ -214,7 +275,9 @@ class CreateSuperUserView(APIView):
             )
 
 
-class SetupEmailView(APIView):
+class SetupEmailView(SetupWriteGuard, APIView):
+    setup_step = "email_configured"
+
     def post(self, request, *args, **kwargs):
         host = request.data.get("host")
         port = request.data.get("port")
@@ -223,9 +286,9 @@ class SetupEmailView(APIView):
         use_tls = request.data.get("use_tls", True)
         from_email = request.data.get("from_email")
 
-        if not all([host, port, username, password, from_email]):
+        if not all([host, port, from_email]) or bool(username) != bool(password):
             return JsonResponse(
-                {"detail": "All SMTP fields are required."},
+                {"detail": "SMTP host, port and from email are required. Supply both username and password, or neither."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -234,7 +297,8 @@ class SetupEmailView(APIView):
             server = smtplib.SMTP(host, int(port))
             if use_tls:
                 server.starttls()
-            server.login(username, password)
+            if username and password:
+                server.login(username, password)
 
             # Send test email
             msg = MIMEText("This is a test email from your application setup.")
@@ -251,8 +315,8 @@ class SetupEmailView(APIView):
 
             smtp_settings.host = host
             smtp_settings.port = port
-            smtp_settings.username = username
-            smtp_settings.password = password
+            smtp_settings.username = username or ""
+            smtp_settings.password = password or ""
             smtp_settings.use_tls = use_tls
             smtp_settings.from_email = from_email
             smtp_settings.save()
@@ -274,6 +338,8 @@ class SetupEmailView(APIView):
 @api_view(["POST"])
 def send_test_email(request):
     """Send a test email using the current SMTP configuration"""
+    if all(get_setup_status().values()):
+        return Response({"detail": "Setup is already complete."}, status=403)
     try:
         recipient = request.data.get("email")
         if not recipient:
@@ -299,6 +365,8 @@ def send_test_email(request):
 
 
 class SetupStatusView(APIView):
+    throttle_classes = []
+
     def get(self, request):
         setup_status = get_setup_status()
         overall_status = "complete" if all(setup_status.values()) else "incomplete"

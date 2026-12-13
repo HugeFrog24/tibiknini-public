@@ -3,9 +3,10 @@ import { Box, Typography, Container } from "@mui/material";
 
 interface HomeProps {
   textClass?: string;
+  siteName: string;
 }
 
-export default function Home({ textClass }: HomeProps) {
+export default function Home({ textClass, siteName }: HomeProps) {
   return (
     <Container maxWidth="lg">
       <Box sx={{ mt: 4, mb: 2 }}>
@@ -15,7 +16,7 @@ export default function Home({ textClass }: HomeProps) {
           className={textClass}
           gutterBottom
         >
-          Welcome to our website!
+          Welcome to {siteName}!
         </Typography>
         <Typography variant="body1">
           This is the home page.

@@ -8,7 +8,7 @@ import type { ReCAPTCHA as ReCAPTCHAType } from 'react-google-recaptcha';
 
 interface LoginProps {
     onLogin: (username: string, password: string, recaptcha: string) => Promise<{ success: boolean }>;
-    recaptchaSiteKey: string;
+    recaptchaSiteKey: string | null;
 }
 
 export const Login: FC<LoginProps> = ({ recaptchaSiteKey, onLogin }) => {
@@ -41,23 +41,17 @@ export const Login: FC<LoginProps> = ({ recaptchaSiteKey, onLogin }) => {
 
         setIsLoading(true);
         try {
-            console.log('Executing ReCAPTCHA');
-            const token = await recaptchaRef.current?.executeAsync();
-            console.log('ReCAPTCHA token received:', token ? 'yes' : 'no');
-
-            if (!token) {
-                console.error('No ReCAPTCHA token received');
+            const token = recaptchaSiteKey
+                ? await recaptchaRef.current?.executeAsync()
+                : '';
+            if (recaptchaSiteKey && !token) {
+                setError('Could not complete the CAPTCHA challenge. Please try again.');
                 setIsLoading(false);
                 return;
             }
-
-            console.log('Calling onLogin with data:', {
-                username,
-                recaptcha: 'present'
-            });
             
             // Call the client-side login handler
-            const result = await onLogin(username, password, token);
+            const result = await onLogin(username, password, token || '');
             if (result.success) {
                 setIsLoading(false);
             }
@@ -119,11 +113,13 @@ export const Login: FC<LoginProps> = ({ recaptchaSiteKey, onLogin }) => {
                             sx={{ mb: 3 }}
                             autoComplete="current-password"
                         />
-                        <ReCAPTCHA
-                            ref={recaptchaRef}
-                            sitekey={recaptchaSiteKey}
-                            size="invisible"
-                        />
+                        {recaptchaSiteKey && (
+                            <ReCAPTCHA
+                                ref={recaptchaRef}
+                                sitekey={recaptchaSiteKey}
+                                size="invisible"
+                            />
+                        )}
                         <Button
                             type="submit"
                             onClick={handleSubmit}

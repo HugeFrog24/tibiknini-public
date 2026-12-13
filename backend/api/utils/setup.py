@@ -3,7 +3,7 @@ from pathlib import Path
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.db import OperationalError, connections
+from django.db import DatabaseError, connections
 from dotenv import load_dotenv
 
 from core.models import SiteInfo, SMTPSettings
@@ -16,8 +16,9 @@ def get_setup_status():
     site_title_set = False
     email_configured = False
 
+    credentials_present = False
     if env_path.exists():
-        load_dotenv(env_path)
+        load_dotenv(env_path, override=True)
         required_settings = [
             "POSTGRES_DB",
             "POSTGRES_USER",
@@ -25,10 +26,18 @@ def get_setup_status():
             "POSTGRES_HOST",
             "POSTGRES_PORT",
         ]
-        database_configured = all(os.getenv(setting) for setting in required_settings)
+        credentials_present = all(os.getenv(setting) for setting in required_settings)
 
     try:
-        connections["default"].cursor()
+        connection = connections["default"]
+        with connection.cursor() as cursor:
+            tables = set(connection.introspection.table_names(cursor))
+        required_tables = {
+            get_user_model()._meta.db_table,
+            SiteInfo._meta.db_table,
+            SMTPSettings._meta.db_table,
+        }
+        database_configured = credentials_present and required_tables.issubset(tables)
         if database_configured:
             superuser_exists = (
                 get_user_model().objects.filter(is_superuser=True).exists()
@@ -38,17 +47,9 @@ def get_setup_status():
             smtp_settings = SMTPSettings.objects.first()
             email_configured = bool(
                 smtp_settings
-                and all(
-                    [
-                        smtp_settings.host,
-                        smtp_settings.port,
-                        smtp_settings.username,
-                        smtp_settings.password,
-                        smtp_settings.from_email,
-                    ]
-                )
+                and smtp_settings.is_configured
             )
-    except OperationalError:
+    except DatabaseError:
         pass
 
     return {

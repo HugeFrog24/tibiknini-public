@@ -5,8 +5,14 @@ from django.db import models
 class SiteInfo(models.Model):
     site_title = models.CharField(max_length=255)
     site_description = models.TextField()
+    captcha_mode = models.CharField(
+        max_length=16,
+        choices=[("none", "No CAPTCHA"), ("recaptcha", "Google reCAPTCHA")],
+        default="recaptcha",
+    )
+    recaptcha_site_key = models.CharField(max_length=255, blank=True, default="")
     last_updated = models.DateTimeField(
-        auto_now_add=True, null=True
+        auto_now=True, null=True
     )  # Allow null values
 
     def __str__(self):
@@ -44,8 +50,8 @@ class TermsOfService(models.Model):
 class SMTPSettings(models.Model):
     host = models.CharField(max_length=255)
     port = models.IntegerField()
-    username = models.CharField(max_length=255)
-    password = models.CharField(max_length=255)
+    username = models.CharField(max_length=255, blank=True, default="")
+    password = models.CharField(max_length=255, blank=True, default="")
     use_tls = models.BooleanField(default=True)
     from_email = models.EmailField()
 
@@ -59,7 +65,12 @@ class SMTPSettings(models.Model):
         Calculate if SMTP is configured on-the-fly instead of storing in database.
         Returns True if all required fields are filled.
         """
-        return bool(self.host and self.port and self.username and self.password and self.from_email)
+        return bool(
+            self.host
+            and self.port
+            and self.from_email
+            and bool(self.username) == bool(self.password)
+        )
 
     def save(self, *args, **kwargs):
         if not self.pk and SMTPSettings.objects.exists():

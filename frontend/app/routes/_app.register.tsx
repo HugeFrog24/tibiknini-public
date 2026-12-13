@@ -4,17 +4,10 @@ import { useNavigate, useLoaderData } from "react-router";
 import RegistrationWizard from "../components/RegistrationWizard";
 import type { LoaderData } from "./_app";
 import UserContext from "../contexts/UserContext";
+import { fetchCaptchaConfig } from "../utils/captcha.server";
 
 export async function loader() {
-  const siteKey = process.env.VITE_RECAPTCHA_SITE_KEY;
-  
-  if (!siteKey) {
-    throw new Error('Missing VITE_RECAPTCHA_SITE_KEY environment variable');
-  }
-  
-  return {
-    VITE_RECAPTCHA_SITE_KEY: siteKey,
-  };
+  return fetchCaptchaConfig();
 }
 
 export const meta: MetaFunction<never, { 'routes/_app': LoaderData }> = ({ matches }) => {
@@ -23,7 +16,7 @@ export const meta: MetaFunction<never, { 'routes/_app': LoaderData }> = ({ match
     (match) => match.id === "routes/_app"
   )?.data as LoaderData | undefined;
   
-  const siteName = parentData?.siteData?.site_name || "Our Platform";
+  const siteName = parentData?.siteData?.site_name || "Tibiknini";
 
   return [
     { title: `Register - ${siteName}` },
@@ -43,5 +36,9 @@ export default function Register() {
   }, [isAuthenticated, navigate]);
 
   // Only render the registration wizard if user is not authenticated
-  return !isAuthenticated ? <RegistrationWizard recaptchaSiteKey={data.VITE_RECAPTCHA_SITE_KEY} /> : null;
+  if (data.mode === 'recaptcha' && !data.siteKey) {
+    return <p>Google reCAPTCHA is enabled, but its site key is missing. Configure it before registering.</p>;
+  }
+
+  return !isAuthenticated ? <RegistrationWizard recaptchaSiteKey={data.siteKey} /> : null;
 }

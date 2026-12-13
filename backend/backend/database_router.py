@@ -9,7 +9,7 @@ class DynamicDatabaseRouter:
         self.load_database_settings()
 
     def load_database_settings(self):
-        load_dotenv()
+        load_dotenv(override=True)
         settings.DATABASES["default"] = self.get_database_config()
 
     def get_database_config(self):
@@ -31,7 +31,8 @@ class DynamicDatabaseRouter:
             "PASSWORD": os.getenv("POSTGRES_PASSWORD"),
             "HOST": os.getenv("POSTGRES_HOST"),
             "PORT": os.getenv("POSTGRES_PORT"),
-            "ATOMIC_REQUESTS": True,
+            # First-run setup must be reachable before a database connection exists.
+            "ATOMIC_REQUESTS": False,
             "TIME_ZONE": time_zone,
             "CONN_HEALTH_CHECKS": True,
             "CONN_MAX_AGE": None,

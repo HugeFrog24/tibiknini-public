@@ -5,14 +5,12 @@ import {
   Outlet,
   Scripts,
   ScrollRestoration,
-  useLoaderData,
-  useRouteError,
-  isRouteErrorResponse,
   type MetaFunction,
 } from 'react-router';
 import { fetchSiteTitle } from "./utils/server-fetch";
 import { CssBaseline } from '@mui/material';
-import { errorData } from './constants/errorMessages';
+import ErrorShell from './components/ErrorShell';
+import ErrorComponent from './components/ErrorComponent';
 
 export async function loader() {
   try {
@@ -22,13 +20,13 @@ export async function loader() {
     };
   } catch {
     return {
-      siteData: { site_name: "Our Platform" }
+      siteData: { site_name: "Tibiknini" }
     };
   }
 }
 
 export const meta: MetaFunction<typeof loader> = ({ data }) => {
-  const siteName = data?.siteData?.site_name || "Our Platform";
+  const siteName = data?.siteData?.site_name || "Tibiknini";
   
   return [
     { title: siteName },
@@ -40,9 +38,7 @@ export const meta: MetaFunction<typeof loader> = ({ data }) => {
   ];
 };
 
-export default function App() {
-  useLoaderData<typeof loader>();
-
+export function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
       <head>
@@ -53,7 +49,7 @@ export default function App() {
       </head>
       <body>
         <CssBaseline />
-        <Outlet />
+        {children}
         <ScrollRestoration />
         <Scripts />
       </body>
@@ -61,56 +57,10 @@ export default function App() {
   );
 }
 
+export default function App() {
+  return <Outlet />;
+}
+
 export function ErrorBoundary() {
-  const error = useRouteError();
-  
-  // Determine error code from various possible error sources
-  let errorCode: number | string = 'Unknown';
-  
-  if (isRouteErrorResponse(error)) {
-    errorCode = error.status;
-  } else if (error instanceof Error) {
-    errorCode = 500;
-  }
-
-  // Validate error code and get error info
-  const validErrorCode = Object.prototype.hasOwnProperty.call(errorData, errorCode)
-    ? errorCode
-    : 'Unknown';
-  const errorInfo = errorData[validErrorCode];
-  const message = errorInfo.message;
-  const Icon = errorInfo.emoji;
-
-  return (
-    <html lang="en">
-      <head>
-        <meta charSet="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <meta name="robots" content="noindex"/>
-        {errorCode && <meta httpEquiv="status" content={errorCode.toString()}/>}
-        <Meta />
-        <Links />
-      </head>
-      <body>
-          <CssBaseline />
-          <div style={{ 
-            textAlign: 'center', 
-            marginTop: '2rem',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            gap: '1rem',
-            padding: '1rem'
-          }}>
-            <h1 style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <Icon sx={{ fontSize: 40 }} /> 
-              Error {errorCode}
-            </h1>
-            <p>{message}</p>
-          </div>
-        <ScrollRestoration />
-        <Scripts />
-      </body>
-    </html>
-  );
+  return <ErrorShell><ErrorComponent /></ErrorShell>;
 }

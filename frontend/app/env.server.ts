@@ -7,14 +7,9 @@ export function getEnvVariable(key: string): string {
 }
 
 export function getApiUrl(): string {
+  if (process.env.API_URL) return process.env.API_URL;
   const domain = process.env.DOMAIN_NAME || 'localhost';
   const isDev = process.env.NODE_ENV !== 'production';
   const protocol = isDev ? 'http' : 'https';
-  console.log('Environment Debug:', {
-    NODE_ENV: process.env.NODE_ENV,
-    isDev,
-    domain,
-    protocol
-  });
   return `${protocol}://${domain}`; 
 }

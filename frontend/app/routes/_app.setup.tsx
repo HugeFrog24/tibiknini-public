@@ -1,6 +1,6 @@
 import { redirect } from 'react-router';
 import React, { useState, useEffect } from "react";
-import { Container, TextField, Button, CircularProgress, Typography, Box, styled, LinearProgress } from "@mui/material";
+import { Container, TextField, Button, CircularProgress, Typography, Box, styled, LinearProgress, MenuItem } from "@mui/material";
 import { Stepper, Step, StepLabel, StepConnector, stepConnectorClasses, StepIconProps } from '@mui/material';
 import { useNavigate } from 'react-router';
 import api from '../utils/api';
@@ -28,6 +28,8 @@ interface Field {
     label: string;
     type: string;
     required?: boolean;
+    options?: { value: string; label: string }[];
+    visibleWhen?: (values: FormValues) => boolean;
 }
 
 interface SetupStep {
@@ -46,6 +48,9 @@ interface FormValues {
     db_user: string;
     db_password: string;
     site_title: string;
+    captcha_mode: string;
+    recaptcha_site_key: string;
+    recaptcha_secret_key: string;
     admin_username: string;
     admin_email: string;
     admin_password: string;
@@ -162,7 +167,7 @@ export default function SetupWizard() {
             ],
             validationSchema: object({
                 db_host: string().required("Required"),
-                db_port: number().required("Required"),
+                db_port: number().typeError("Enter a valid port").required("Required"),
                 db_name: string().required("Required"),
                 db_user: string().required("Required"),
                 db_password: string().required("Required")
@@ -190,32 +195,41 @@ export default function SetupWizard() {
         {
             id: "site_info",
             title: "Site Information",
-            description: "Enter the site title.",
+            description: "Enter the site title and choose bot protection for login and registration.",
             fields: [
-                { id: "site_title", label: "Site Title", type: "text" }
+                { id: "site_title", label: "Site Title", type: "text", required: true },
+                { id: "captcha_mode", label: "Bot Protection", type: "text", required: true, options: [
+                    { value: "none", label: "No external CAPTCHA (use other protection on public sites)" },
+                    { value: "recaptcha", label: "Google reCAPTCHA" }
+                ] },
+                { id: "recaptcha_site_key", label: "reCAPTCHA Site Key", type: "text", required: true, visibleWhen: values => values.captcha_mode === "recaptcha" },
+                { id: "recaptcha_secret_key", label: "reCAPTCHA Secret Key", type: "password", required: true, visibleWhen: values => values.captcha_mode === "recaptcha" }
             ],
             validationSchema: object({
-                site_title: string().required("Required")
+                site_title: string().required("Required"),
+                captcha_mode: string().oneOf(["none", "recaptcha"]).required("Required"),
+                recaptcha_site_key: string().required("Required"),
+                recaptcha_secret_key: string().required("Required")
             }),
             isComplete: (status: SetupStatus) => status.site_title_set
         },
         {
             id: "email_config",
             title: "Email Configuration",
-            description: "Configure your email (SMTP) settings.",
+            description: "Connect to an SMTP server. Leave username and password blank for a local mail sink.",
             fields: [
                 { id: "smtp_host", label: "SMTP Host", type: "text", required: true },
                 { id: "smtp_port", label: "SMTP Port", type: "number", required: true },
-                { id: "smtp_username", label: "SMTP Username", type: "text", required: true },
-                { id: "smtp_password", label: "SMTP Password", type: "password", required: true },
+                { id: "smtp_username", label: "SMTP Username (optional)", type: "text" },
+                { id: "smtp_password", label: "SMTP Password (optional)", type: "password" },
                 { id: "smtp_from_email", label: "From Email", type: "email", required: true },
                 { id: "smtp_use_tls", label: "Use TLS", type: "checkbox" }
             ],
             validationSchema: object({
                 smtp_host: string().required("Required"),
-                smtp_port: number().required("Required"),
-                smtp_username: string().required("Required"),
-                smtp_password: string().required("Required"),
+                smtp_port: number().typeError("Enter a valid port").required("Required"),
+                smtp_username: string(),
+                smtp_password: string(),
                 smtp_from_email: string().email("Invalid email address").required("Required"),
                 smtp_use_tls: boolean()
             }),
@@ -294,6 +308,9 @@ export default function SetupWizard() {
             db_user: "",
             db_password: "",
             site_title: "",
+            captcha_mode: "none",
+            recaptcha_site_key: "",
+            recaptcha_secret_key: "",
             admin_username: "",
             admin_email: "",
             admin_password: "",
@@ -309,7 +326,7 @@ export default function SetupWizard() {
         validateOnChange: false,
         onSubmit: async (values) => {
             setIsLoading(true);
-            const currentFields = steps[currentStep].fields.map(f => f.id);
+            const currentFields = steps[currentStep].fields.filter(f => !f.visibleWhen || f.visibleWhen(values)).map(f => f.id);
             const currentValidationSchema = steps[currentStep].validationSchema;
             let errors: { [key: string]: string } = {};
             
@@ -324,6 +341,14 @@ export default function SetupWizard() {
             formik.setErrors(errors);
             
             if (Object.keys(errors).length === 0) {
+                if (currentStep === 3 && Boolean(values.smtp_username) !== Boolean(values.smtp_password)) {
+                    errors.smtp_username = "Enter both SMTP credentials, or leave both blank";
+                    errors.smtp_password = errors.smtp_username;
+                    formik.setErrors(errors);
+                    formik.setTouched({ smtp_username: true, smtp_password: true });
+                    setIsLoading(false);
+                    return;
+                }
                 try {
                     if (currentStep === 0) {
                         const response = await api.post('/setup/', {
@@ -335,6 +360,7 @@ export default function SetupWizard() {
                         });
                         showToastMessage('SETUP', 'DATABASE_SUCCESS');
                         setSetupStatus(response.data);
+                        formik.setFieldValue('db_password', '', false);
                     } else if (currentStep === 1) {
                         const response = await api.post('/create-superuser/', {
                             admin_username: values.admin_username,
@@ -343,12 +369,18 @@ export default function SetupWizard() {
                         });
                         showToastMessage('SETUP', 'ADMIN_USER_SUCCESS');
                         setSetupStatus(response.data);
+                        formik.setFieldValue('admin_password', '', false);
+                        formik.setFieldValue('admin_password2', '', false);
                     } else if (currentStep === 2) {
                         const response = await api.post('/setup/site-info/', {
-                            site_title: values.site_title
+                            site_title: values.site_title,
+                            captcha_mode: values.captcha_mode,
+                            recaptcha_site_key: values.recaptcha_site_key,
+                            recaptcha_secret_key: values.recaptcha_secret_key
                         });
                         showToastMessage('SETUP', 'SITE_INFO_SUCCESS');
                         setSetupStatus(response.data);
+                        formik.setFieldValue('recaptcha_secret_key', '', false);
                     } else if (currentStep === 3) {
                         const response = await api.post('/setup/email/', {
                             host: values.smtp_host,
@@ -360,10 +392,10 @@ export default function SetupWizard() {
                         });
                         showToastMessage('SETUP', 'EMAIL_CONFIG_SUCCESS');
                         setSetupStatus(response.data);
+                        formik.setFieldValue('smtp_password', '', false);
                         navigate("/login", { state: { reason: 'SETUP_COMPLETE' } });
                     }
-                } catch (error) {
-                    console.error("Error during setup:", error);
+                } catch {
                     showToastMessage('SETUP', 'GENERAL_ERROR');
                 }
             } else {
@@ -407,6 +439,9 @@ export default function SetupWizard() {
     return (
         <Container>
             <Box sx={{ width: '100%', mt: 4 }}>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+                    Finish setup to open the rest of the site.
+                </Typography>
                 <Stepper alternativeLabel activeStep={currentStep} connector={<ColorlibConnector />}>
                     {steps.map((step) => (
                         <Step key={step.id} completed={step.isComplete(setupStatus)}>
@@ -432,13 +467,14 @@ export default function SetupWizard() {
 
                 <form onSubmit={formik.handleSubmit} noValidate>
                     <Box sx={{ mb: 4 }}>
-                        {steps[currentStep].fields.map(field => (
+                        {steps[currentStep].fields.filter(field => !field.visibleWhen || field.visibleWhen(formik.values)).map(field => (
                             <TextField
                                 key={field.id}
                                 id={field.id}
                                 name={field.id}
                                 label={field.label}
                                 type={field.type}
+                                select={Boolean(field.options)}
                                 value={formik.values[field.id as keyof FormValues]}
                                 onChange={formik.handleChange}
                                 onBlur={formik.handleBlur}
@@ -448,7 +484,11 @@ export default function SetupWizard() {
                                 helperText={formik.touched[field.id as keyof FormValues] && formik.errors[field.id as keyof FormValues]}
                                 required={field.required}
                                 disabled={isLoading}
-                            />
+                            >
+                                {field.options?.map(option => (
+                                    <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>
+                                ))}
+                            </TextField>
                         ))}
                     </Box>
 
@@ -467,16 +507,6 @@ export default function SetupWizard() {
                     )}
 
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 3 }}>
-                        {currentStep > 0 && (
-                            <Button
-                                variant="outlined"
-                                onClick={() => setCurrentStep(step => step - 1)}
-                                sx={{ mr: 1 }}
-                                disabled={isLoading}
-                            >
-                                Back
-                            </Button>
-                        )}
                         <Button
                             type="submit"
                             variant="contained"

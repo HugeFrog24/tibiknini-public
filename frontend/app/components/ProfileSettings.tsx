@@ -1,6 +1,6 @@
 import React from 'react';
 import { useState, useContext, useEffect } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useRevalidator } from 'react-router';
 import {
   Button,
   Dialog,
@@ -72,6 +72,7 @@ export default function ProfileSettings() {
 
   const { user, isAuthenticated, isLoading, updateUser } = useContext(UserContext);
   const navigate = useNavigate();
+  const revalidator = useRevalidator();
 
   useEffect(() => {
     // Only redirect if loading is complete and user is not authenticated
@@ -108,8 +109,7 @@ export default function ProfileSettings() {
     setSavingTitle(true);
     try {
       await api.put('/core/site-title/', { site_name: siteTitle });
-      // Invalidate the site title cache after successful update
-      
+      await revalidator.revalidate();
       setSiteSettingsOpen(false);
       setNotification({
         open: true,

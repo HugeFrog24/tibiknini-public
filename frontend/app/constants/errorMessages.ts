@@ -16,9 +16,17 @@ export interface ErrorData {
 }
 
 export const errorData: ErrorData = {
+    400: {
+        emoji: SadIcon,
+        message: "That request could not be completed. Please check the address or try again."
+    },
     401: {
         emoji: AccountIcon,
         message: "Access denied. We couldn't verify your ID."
+    },
+    403: {
+        emoji: AccountIcon,
+        message: "You don't have access to this page."
     },
     404: {
         emoji: SadIcon,
@@ -27,6 +35,10 @@ export const errorData: ErrorData = {
     500: {
         emoji: ServerIcon,
         message: "Our servers are having a rough day. Please try again later."
+    },
+    503: {
+        emoji: ServerIcon,
+        message: "This part of the site is temporarily unavailable. Please try again later."
     },
     'Unknown': {
         emoji: FaceIcon,

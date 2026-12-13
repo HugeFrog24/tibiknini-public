@@ -1,18 +1,41 @@
 import React, { useMemo } from 'react';
-import { Outlet, useLoaderData } from 'react-router';
-import { CssBaseline } from '@mui/material';
-import Navbar from '../components/Navbar';
-import Footer from '../components/Footer';
-import { ToastContainer } from 'react-toastify';
-import UserContext, { UserContextType } from '../contexts/UserContext';
+import { Outlet, redirect, useLoaderData } from 'react-router';
+import type { UserContextType } from '../contexts/UserContext';
 import { User } from '../types/user';
 import { fetchSiteTitle, fetchAuthenticatedUser } from '../utils/server-fetch';
 import usePresence from '../hooks/usePresence';
+import { getApiUrl } from '../env.server';
+import type { Route } from './+types/_app';
+import SiteShell from '../components/SiteShell';
+import ErrorShell from '../components/ErrorShell';
+import ErrorComponent from '../components/ErrorComponent';
 
 export interface LoaderData {
   siteData: { site_name: string };
   user: User | null;
 }
+
+// Layout middleware runs before child loaders and actions, including data
+// requests from client navigation. A parent loader alone cannot gate them.
+export const middleware: Route.MiddlewareFunction[] = [
+  async ({ request }, next) => {
+    const response = await fetch(`${getApiUrl()}/api/setup/status/`);
+    const data = await response.json().catch(() => null);
+    const incomplete = response.status === 503 && data?.status === 'incomplete';
+    const complete = response.status === 200 && data?.status === 'complete';
+
+    if (!incomplete && !complete) {
+      throw new Response('Setup status unavailable', { status: 503 });
+    }
+
+    const pathname = new URL(request.url).pathname.replace(/\.data$/, '').replace(/\/+$/, '') || '/';
+    if (incomplete && pathname !== '/setup') {
+      throw redirect('/setup');
+    }
+
+    return next();
+  },
+];
 
 export const loader = async ({ request }: { request: Request }) => {
   try {
@@ -22,12 +45,12 @@ export const loader = async ({ request }: { request: Request }) => {
     ]);
 
     return {
-      siteData: siteData.status === 'fulfilled' ? siteData.value : { site_name: "Our Platform" },
+      siteData: siteData.status === 'fulfilled' ? siteData.value : { site_name: "Tibiknini" },
       user: userData.status === 'fulfilled' ? userData.value : null
     };
   } catch {
     return {
-      siteData: { site_name: "Our Platform" },
+      siteData: { site_name: "Tibiknini" },
       user: null,
     };
   }
@@ -51,17 +74,9 @@ export default function AppLayout() {
   // to the WebSocket when the user is authenticated
   usePresence();
 
-  return (
-    <UserContext.Provider value={userContextValue}>
-      <CssBaseline />
-      <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
-        <Navbar toggleDarkMode={() => {}} siteTitle={siteData.site_name} />
-        <main style={{ flex: 1 }}>
-          <Outlet />
-        </main>
-        <Footer />
-        <ToastContainer />
-      </div>
-    </UserContext.Provider>
-  );
+  return <SiteShell siteTitle={siteData.site_name} userContext={userContextValue}><Outlet /></SiteShell>;
+}
+
+export function ErrorBoundary() {
+  return <ErrorShell><ErrorComponent /></ErrorShell>;
 }

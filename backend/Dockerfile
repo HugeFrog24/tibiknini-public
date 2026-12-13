@@ -6,10 +6,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PATH=/usr/local/bin:$PATH
 
 # Install system dependencies
-RUN apt-get update && apt-get install -y \
-    libpq-dev \
-    && apt-get clean \
+RUN apt-get update && apt-get upgrade -y \
+    && apt-get install -y --no-install-recommends libpq5 \
     && rm -rf /var/lib/apt/lists/*
+RUN pip install --no-cache-dir --upgrade \
+    pip==26.3.1 setuptools==84.1.0 wheel==0.46.2 jaraco-context==6.1.0
 
 # Create non-root user
 RUN groupadd -r celery && useradd -r -g celery celery
@@ -17,9 +18,8 @@ RUN mkdir -p /usr/src/app && chown celery:celery /usr/src/app
 
 # Builder stage
 FROM base AS builder
-COPY backend/requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-RUN pip install --no-cache-dir celery redis django-celery-beat daphne
+COPY backend/requirements.lock .
+RUN pip install --no-cache-dir --require-hashes -r requirements.lock
 
 # Development stage
 FROM base AS development
@@ -33,6 +33,7 @@ CMD ["daphne", "-b", "0.0.0.0", "-p", "8000", "backend.asgi:application"]
 # Production stage
 FROM base AS production
 COPY --from=builder /usr/local /usr/local
+RUN python -m pip uninstall -y pip
 COPY backend/ .
 RUN python manage.py collectstatic --noinput
 RUN chown -R celery:celery /usr/src/app

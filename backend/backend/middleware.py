@@ -20,6 +20,15 @@ class SetupMiddleware:
 
         setup_status = get_setup_status()
         if not all(setup_status.values()):
+            # Once the site step is saved, keep its title visible while the
+            # remaining setup steps are completed or repaired.
+            if (
+                request.method == "GET"
+                and request.path == "/api/core/site-title/"
+                and setup_status["database_configured"]
+                and setup_status["site_title_set"]
+            ):
+                return self.get_response(request)
             return JsonResponse({"detail": "Setup required"}, status=503)
 
         return self.get_response(request)

@@ -1,0 +1,9 @@
+.git/
+secrets/
+dumps/
+**/node_modules/
+**/.env
+**/.env.*
+backend/media/
+backend/staticfiles/
+frontend/build/
