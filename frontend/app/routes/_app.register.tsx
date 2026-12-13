@@ -1,13 +1,15 @@
 import React, { useContext, useEffect } from "react";
 import type { MetaFunction } from "react-router";
-import { useNavigate, useLoaderData } from "react-router";
+import { Link, useNavigate, useLoaderData } from "react-router";
 import RegistrationWizard from "../components/RegistrationWizard";
 import type { LoaderData } from "./_app";
 import UserContext from "../contexts/UserContext";
 import { fetchCaptchaConfig } from "../utils/captcha.server";
+import { captchaRecoveryAvailable } from "../auth/captcha-recovery.server";
 
 export async function loader() {
-  return fetchCaptchaConfig();
+  const config = await fetchCaptchaConfig();
+  return { ...config, needsRecovery: config.mode === "recaptcha" && await captchaRecoveryAvailable() };
 }
 
 export const meta: MetaFunction<never, { 'routes/_app': LoaderData }> = ({ matches }) => {
@@ -36,8 +38,8 @@ export default function Register() {
   }, [isAuthenticated, navigate]);
 
   // Only render the registration wizard if user is not authenticated
-  if (data.mode === 'recaptcha' && !data.siteKey) {
-    return <p>Google reCAPTCHA is enabled, but its site key is missing. Configure it before registering.</p>;
+  if (data.needsRecovery) {
+    return <p>Google reCAPTCHA is enabled, but a required key is missing. <Link to="/setup/captcha-recovery">Complete bot protection setup</Link>.</p>;
   }
 
   return !isAuthenticated ? <RegistrationWizard recaptchaSiteKey={data.siteKey} /> : null;

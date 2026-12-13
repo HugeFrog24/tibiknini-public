@@ -85,16 +85,27 @@ was printed by the probe.
 | Database integrity | No UUID mapping mismatch, unvalidated foreign key, or inactive session remained. The checked user and post sequences stayed above their maximum IDs. All three referenced media paths were in the six-file December 2023 media archive. |
 
 The archive needs two explicit recovery choices before the runtime can be used.
-It has no SMTP row, so the rehearsal completed the **web email setup step**
-using Mailpit. It also has no CAPTCHA keys. The newer migration assigns the
-restored site `recaptcha` mode, which correctly makes login return `503` while
-the secret is absent. Only on the disposable clone, the probe explicitly
-changed that mode to `none` before testing login. An operator restoring a live
-site must provide working reCAPTCHA keys or explicitly opt out. The current
-setup UI considers the restored site complete after email setup, leaving no
-web recovery route for this choice; that is a remaining restore UX blocker.
-The archive also lacks `backend.env`, so database configuration and auth
+It has no SMTP row, so complete the **web email setup step** first. It also has
+no CAPTCHA keys. The newer migration assigns the restored site `recaptcha`
+mode, which correctly makes login return `503` while a required key is absent.
+After email setup, `/login` and `/register` link to
+`/setup/captcha-recovery`. An active superuser enters their password there and
+explicitly chooses either Google reCAPTCHA with both keys or no external
+CAPTCHA. A forgotten admin password can be reset through `/forgot-password`
+first. Recovery is available only while the restored reCAPTCHA configuration
+is incomplete; a healthy configuration cannot be overwritten through this
+route. The archive also lacks `backend.env`, so database configuration and auth
 secrets must be recreated or recovered separately before serving it.
+
+On the isolated clone, the incomplete setup reported complete while login
+returned `503`. The new recovery page returned `200`, rejected a wrong admin
+password with `401`, and saved an explicit opt-out from a disposable legacy
+superuser. The site then stored `captcha_mode=none` and login returned `200`.
+The clone was returned to the missing-key state with a simulated Better Auth
+password reset: the old password was rejected and the new password completed
+recovery. This also cleared the legacy password-change requirement.
+The direct Django recovery endpoint returned `404` without the server bridge
+secret. These disposable settings were not written to the source backup.
 
 Archived plaintext passwords are unavailable, so their original passwords
 could not be tested. The known disposable PBKDF2 fixture exercised that code

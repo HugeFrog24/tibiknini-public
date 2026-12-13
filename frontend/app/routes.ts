@@ -25,6 +25,7 @@ export default [
     route("reports", "routes/_app.reports.tsx"),
     route("login", "routes/_app.login.tsx"),
     route("setup", "routes/_app.setup.tsx"),
+    route("setup/captcha-recovery", "routes/_app.setup.captcha-recovery.tsx"),
     route("*", "routes/_app.$.tsx"),
   ]),
 ] satisfies RouteConfig;

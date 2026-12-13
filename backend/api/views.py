@@ -2,6 +2,9 @@ import logging
 import os
 import re
 import smtplib
+import hashlib
+import secrets
+import uuid
 from datetime import datetime
 from email.mime.text import MIMEText
 from pathlib import Path
@@ -14,6 +17,7 @@ from django.core.management import call_command
 from django.db import OperationalError, connections, transaction
 from django.http import HttpResponse, JsonResponse
 from django.views.decorators.csrf import ensure_csrf_cookie
+from dotenv import dotenv_values
 from rest_framework import generics, status
 from rest_framework.decorators import api_view
 from rest_framework.exceptions import PermissionDenied
@@ -27,7 +31,7 @@ from navbar.models import NavbarItem
 
 from .serializers import NavbarItemSerializer
 from .utils import get_setup_status
-from .utils.setup import setup_write_lock, update_setup_env
+from .utils.setup import get_setup_env_path, setup_write_lock, update_setup_env
 from .utils.recaptcha import verify_recaptcha
 
 User = get_user_model()
@@ -125,6 +129,81 @@ class CaptchaConfigView(APIView):
         mode = site_info.captcha_mode if site_info else "recaptcha"
         site_key = site_info.recaptcha_site_key if site_info else ""
         return JsonResponse({"mode": mode, "site_key": site_key if mode == "recaptcha" else ""})
+
+
+class InternalCaptchaRecoveryView(APIView):
+    """Apply an explicitly authorized restore choice from the React Router server."""
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = []
+
+    def post(self, request):
+        if not settings.BETTER_AUTH_CUTOVER or not settings.SETUP_CONFIG_DIR:
+            return JsonResponse({"detail": "Unavailable"}, status=404)
+        try:
+            expected = (Path(settings.SETUP_CONFIG_DIR) / "auth-bridge-secret").read_text().strip()
+        except OSError:
+            return JsonResponse({"detail": "Recovery service unavailable"}, status=503)
+        supplied = request.headers.get("x-auth-bridge-secret", "")
+        if not expected or not secrets.compare_digest(supplied, expected):
+            return JsonResponse({"detail": "Not found"}, status=404)
+
+        try:
+            admin_uuid = uuid.UUID(request.data.get("admin_uuid", ""))
+        except (ValueError, TypeError, AttributeError):
+            return JsonResponse({"detail": "Invalid recovery request"}, status=400)
+        fingerprint = request.data.get("credential_fingerprint", "")
+        if not isinstance(fingerprint, str) or not re.fullmatch(r"[0-9a-f]{64}", fingerprint):
+            return JsonResponse({"detail": "Invalid recovery request"}, status=400)
+        mode = request.data.get("captcha_mode")
+        site_key = request.data.get("recaptcha_site_key", "")
+        secret_key = request.data.get("recaptcha_secret_key", "")
+        if mode not in ("none", "recaptcha") or not isinstance(site_key, str) or not isinstance(secret_key, str):
+            return JsonResponse({"detail": "Invalid bot protection choice"}, status=400)
+        if mode == "recaptcha" and not all(
+            re.fullmatch(r"[A-Za-z0-9_-]{1,255}", key) for key in (site_key, secret_key)
+        ):
+            return JsonResponse({"detail": "Valid reCAPTCHA keys are required"}, status=400)
+
+        try:
+            with setup_write_lock(), transaction.atomic():
+                if not all(get_setup_status().values()):
+                    return JsonResponse({"detail": "Finish setup first"}, status=409)
+                admin = User.objects.select_for_update().filter(uuid=admin_uuid).first()
+                if not admin or not admin.is_active or not admin.is_superuser or admin.password_change_required:
+                    return JsonResponse({"detail": "Recovery authorization failed"}, status=403)
+                site = SiteInfo.objects.select_for_update().first()
+                saved_secret = dotenv_values(get_setup_env_path()).get("RECAPTCHA_SECRET_KEY")
+                if not site or site.captcha_mode != "recaptcha" or (site.recaptcha_site_key and saved_secret):
+                    return JsonResponse({"detail": "Bot protection is already configured"}, status=409)
+
+                with connections["default"].cursor() as cursor:
+                    cursor.execute(
+                        'SELECT account.password FROM auth_legacy_user_map mapping '
+                        'JOIN account ON account."userId" = mapping.auth_user_id '
+                        'AND account."providerId" = %s '
+                        'WHERE mapping.legacy_user_id = %s AND mapping.auth_user_id = %s '
+                        'FOR UPDATE OF account',
+                        ["credential", admin.pk, str(admin_uuid)],
+                    )
+                    credential = cursor.fetchone()
+                if not credential or not isinstance(credential[0], str) or not secrets.compare_digest(
+                    hashlib.sha256(credential[0].encode()).hexdigest(), fingerprint
+                ):
+                    return JsonResponse({"detail": "Recovery authorization failed"}, status=403)
+
+                site.captcha_mode = mode
+                site.recaptcha_site_key = site_key if mode == "recaptcha" else ""
+                site.save(update_fields=["captcha_mode", "recaptcha_site_key"])
+                update_setup_env({"RECAPTCHA_SECRET_KEY": secret_key if mode == "recaptcha" else None})
+            settings.RECAPTCHA_SECRET_KEY = secret_key if mode == "recaptcha" else None
+            return JsonResponse({"captcha_mode": mode}, status=200)
+        except BlockingIOError:
+            return JsonResponse({"detail": "Setup is busy; try again"}, status=409)
+        except OSError:
+            logging.exception("CAPTCHA recovery could not write the setup config")
+            return JsonResponse({"detail": "Could not save bot protection settings"}, status=503)
 
 
 class SetupView(SetupWriteGuard, APIView):

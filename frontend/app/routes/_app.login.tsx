@@ -1,14 +1,16 @@
 import * as React from "react";
-import { useLoaderData, useNavigate } from "react-router";
+import { Link, useLoaderData, useNavigate, useSearchParams } from "react-router";
 import Login from "../components/Login";
 import Typography from "@mui/material/Typography";
 import CircularProgress from "@mui/material/CircularProgress";
 import UserContext from "../contexts/UserContext";
 import api from "../utils/api";
 import { fetchCaptchaConfig } from "../utils/captcha.server";
+import { captchaRecoveryAvailable } from "../auth/captcha-recovery.server";
 
 export async function loader() {
-  return fetchCaptchaConfig();
+  const config = await fetchCaptchaConfig();
+  return { ...config, needsRecovery: config.mode === "recaptcha" && await captchaRecoveryAvailable() };
 }
 
 // Remove server-side action - login will be handled client-side
@@ -18,6 +20,7 @@ export default function LoginPage() {
   const [isClient, setIsClient] = React.useState(false);
   const { updateUser } = React.useContext(UserContext);
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   
   React.useEffect(() => {
     setIsClient(true);
@@ -53,12 +56,13 @@ export default function LoginPage() {
     }
   };
   
-  if (data.mode === 'recaptcha' && !data.siteKey) {
+  if (data.needsRecovery) {
     return (
       <div>
         <Typography color="error">
-          Google reCAPTCHA is enabled, but its site key is missing. Configure it before logging in.
+          Google reCAPTCHA is enabled, but a required key is missing.
         </Typography>
+        <Link to="/setup/captcha-recovery">Complete bot protection setup</Link>
       </div>
     );
   }
@@ -73,9 +77,13 @@ export default function LoginPage() {
   }
 
   return (
-    <Login
-      recaptchaSiteKey={data.siteKey}
-      onLogin={handleLogin}
-    />
+    <>
+      {searchParams.get("captcha_recovered") === "1" &&
+        <Typography role="status">Bot protection settings saved. You can now sign in.</Typography>}
+      <Login
+        recaptchaSiteKey={data.siteKey}
+        onLogin={handleLogin}
+      />
+    </>
   );
 }
