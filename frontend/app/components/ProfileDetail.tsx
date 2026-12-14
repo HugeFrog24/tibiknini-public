@@ -1,7 +1,7 @@
 import * as React from "react";
 import type { ReactNode, SyntheticEvent } from "react";
-import { useCallback, useEffect, useState } from "react";
-import { useNavigate, useParams, useLocation, Link } from "react-router";
+import { useEffect, useState } from "react";
+import { useNavigate, useParams, useLocation, useRevalidator, Link } from "react-router";
 import {
     Edit as EditIcon,
     Save as SaveIcon,
@@ -38,9 +38,8 @@ import {
 import { MESSAGES } from "../constants/Constants";
 import BlogPostsTab from "./BlogPostsTab";
 import ProfileImage from "./ProfileImage";
-import api from '../utils/api';
 import { updateAccount } from '../utils/account-client';
-import type { User, Follow } from '../types/user';
+import type { Follow } from '../types/user';
 import { useReportSubmission } from '../hooks/useReportSubmission';
 
 interface TabPanelProps {
@@ -55,13 +54,13 @@ interface ReportReason {
 }
 
 interface ProfileDetailProps {
-    initialUser: User;
-    authenticatedUser: User | null;
+    initialUser: { id: number; username: string; date_joined: string; image: string | null };
+    authenticatedUser: { id: number; username: string } | null;
+    initialBio: string;
+    initialFollowers: Follow[];
+    initialFollowing: Follow[];
+    initialIsFollowing: boolean;
     reportReasons?: ReportReason[];
-}
-
-interface BioResponse {
-    bio: string;
 }
 
 const TabPanel: React.FC<TabPanelProps> = ({ children, value, index, ...other }) => {
@@ -89,24 +88,28 @@ const a11yProps = (index: number) => {
     };
 };
 
-const ProfileDetail: React.FC<ProfileDetailProps> = ({ initialUser, authenticatedUser, reportReasons = [] }) => {
+const ProfileDetail: React.FC<ProfileDetailProps> = ({ initialUser, authenticatedUser,
+    initialBio, initialFollowers, initialFollowing, initialIsFollowing, reportReasons = [] }) => {
     const { username } = useParams();
     const navigate = useNavigate();
     const location = useLocation();
+    const revalidator = useRevalidator();
     const [loading] = useState<boolean>(false);
 
     const [activeTab, setActiveTab] = useState<number>(0);
-    const [profile, setProfile] = useState<User>(initialUser);
-    const [bio, setBio] = useState<string>('');
-    const [isFollowing, setIsFollowing] = useState<boolean>(false);
-    const [followers, setFollowers] = useState<Follow[]>([]);
-    const [following, setFollowing] = useState<Follow[]>([]);
+    const [profile, setProfile] = useState(initialUser);
+    const [bio, setBio] = useState(initialBio);
+    const [isFollowing, setIsFollowing] = useState(initialIsFollowing);
+    const [followers, setFollowers] = useState(initialFollowers);
+    const [following, setFollowing] = useState(initialFollowing);
+    const [followPending, setFollowPending] = useState(false);
+    const [followError, setFollowError] = useState<string | null>(null);
 
     const isOwner = authenticatedUser?.username === username;
     const isAuthenticated = !!authenticatedUser;
 
     const [isEditingBio, setIsEditingBio] = useState<boolean>(false);
-    const [bioInput, setBioInput] = useState<string>('');
+    const [bioInput, setBioInput] = useState(initialBio);
     
     // Report dialog state
     const [reportDialogOpen, setReportDialogOpen] = useState(false);
@@ -121,35 +124,14 @@ const ProfileDetail: React.FC<ProfileDetailProps> = ({ initialUser, authenticate
     // Reset state when username changes
     useEffect(() => {
         setProfile(initialUser);
-        setIsFollowing(false);
-        setBio('');
-        setBioInput('');
+        setIsFollowing(initialIsFollowing);
+        setBio(initialBio);
+        setBioInput(initialBio);
         setIsEditingBio(false);
-        setFollowers([]);
-        setFollowing([]);
-    }, [initialUser]);
-
-    const fetchBio = useCallback(async () => {
-        if (!username) return;
-        try {
-            const response = await api.get<BioResponse>(`/users/${username}/bio/`);
-            setBio(response.data.bio || '');
-            setBioInput(response.data.bio || '');
-        } catch (error) {
-            console.error('Error fetching bio:', error);
-        }
-    }, [username]);
-
-    const fetchAuthenticatedData = useCallback(async () => {
-        if (!authenticatedUser || !username) return;
-
-        try {
-            const followResponse = await api.get(`/users/${authenticatedUser.username}/follows/${username}/`);
-            setIsFollowing(followResponse.status === 200);
-        } catch {
-            setIsFollowing(false);
-        }
-    }, [authenticatedUser, username]);
+        setFollowers(initialFollowers);
+        setFollowing(initialFollowing);
+        setFollowError(null);
+    }, [initialUser, initialBio, initialFollowers, initialFollowing, initialIsFollowing]);
 
     const handleImageChange = async (newImageUrl: string | null) => {
         setProfile(prev => ({
@@ -157,25 +139,6 @@ const ProfileDetail: React.FC<ProfileDetailProps> = ({ initialUser, authenticate
             image: newImageUrl
         }));
     };
-
-    const fetchFollows = useCallback(async () => {
-        if (!username) return;
-        
-        try {
-            const [followersRes, followingRes] = await Promise.all([
-                api.get<Follow[]>(`/users/${username}/followers/`),
-                api.get<Follow[]>(`/users/${username}/following/`)
-            ]);
-            
-            // Update to handle direct array responses
-            setFollowers(followersRes.data || []);
-            setFollowing(followingRes.data || []);
-        } catch (error) {
-            console.error('Error fetching follows:', error);
-            setFollowers([]);
-            setFollowing([]);
-        }
-    }, [username]);
 
     const handleEditBio = () => {
         setBioInput(bio);
@@ -217,12 +180,6 @@ const ProfileDetail: React.FC<ProfileDetailProps> = ({ initialUser, authenticate
     };
 
     useEffect(() => {
-        fetchAuthenticatedData();
-        fetchBio();
-        fetchFollows();
-    }, [username, fetchAuthenticatedData, fetchBio, fetchFollows]);
-
-    useEffect(() => {
         const hash = location.hash.replace('#', '');
         if (hash === 'posts') setActiveTab(0);
         else if (hash === 'followers') setActiveTab(1);
@@ -234,18 +191,26 @@ const ProfileDetail: React.FC<ProfileDetailProps> = ({ initialUser, authenticate
             navigate("/login", {state: {reason: MESSAGES.REDIRECT.FOLLOW_USER}});
             return;
         }
+        if (followPending) return;
+        setFollowPending(true);
+        setFollowError(null);
         try {
-            if (isFollowing) {
-                await api.delete(`/users/${authenticatedUser.username}/follows/${username}/`);
-                setIsFollowing(false);
-            } else {
-                await api.post(`/users/${authenticatedUser.username}/follows/${username}/`);
-                setIsFollowing(true);
+            const response = await fetch(`/content/users/${encodeURIComponent(username)}/follow`, {
+                method: isFollowing ? 'DELETE' : 'PUT', credentials: 'same-origin'
+            });
+            if (response.status === 401) {
+                navigate('/login', { state: { reason: MESSAGES.REDIRECT.FOLLOW_USER } });
+                return;
             }
-            // Refresh follows after toggling
-            await fetchFollows();
+            if (!response.ok) throw new Error(`Follow request failed (${response.status})`);
+            const result: { is_following: boolean } = await response.json();
+            setIsFollowing(result.is_following);
+            revalidator.revalidate();
         } catch (error) {
             console.error('Error toggling follow:', error);
+            setFollowError('Could not update your follow. Please try again.');
+        } finally {
+            setFollowPending(false);
         }
     };
 
@@ -296,14 +261,16 @@ const ProfileDetail: React.FC<ProfileDetailProps> = ({ initialUser, authenticate
                                 <Typography variant="h4" component="h1" sx={{ mr: 2 }}>
                                     {loading ? <Skeleton width={200} /> : profile.username}
                                 </Typography>
-                                {!loading && !isOwner && isAuthenticated && (
+                                {!loading && !isOwner && (
                                     <Button
                                         variant="contained"
                                         color={isFollowing ? "secondary" : "primary"}
                                         onClick={handleFollowToggle}
+                                        disabled={followPending}
                                         sx={{ minWidth: 100, mr: 1 }}
                                     >
-                                        {isFollowing ? 'Unfollow' : 'Follow'}
+                                        {followPending ? 'Saving…' : isFollowing ? 'Unfollow' :
+                                            isAuthenticated ? 'Follow' : 'Sign in to follow'}
                                     </Button>
                                 )}
                                 {!loading && isAuthenticated && (
@@ -324,6 +291,7 @@ const ProfileDetail: React.FC<ProfileDetailProps> = ({ initialUser, authenticate
                                     </Tooltip>
                                 )}
                             </Box>
+                            {followError && <Alert severity="error" sx={{ mb: 2 }}>{followError}</Alert>}
                             <Box sx={{ mb: 2 }}>
                                 {loading ? (
                                     <Skeleton count={3} />

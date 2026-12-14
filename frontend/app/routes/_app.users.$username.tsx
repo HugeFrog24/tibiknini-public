@@ -3,9 +3,9 @@ import { LoaderFunctionArgs, MetaFunction, redirect } from "react-router";
 import { useLoaderData } from "react-router";
 import { Box } from "@mui/material";
 import ProfileDetail from "../components/ProfileDetail";
-import { fetchPublicProfile, fetchAuthenticatedUser } from "../utils/server-fetch";
+import { getProfilePage } from "../content/profiles.server";
+import { viewerFrom } from "../content/posts.server";
 import { listReportReasons } from "../content/reports.server";
-import type { User } from "../types/user";
 
 
 export async function loader({ params, request }: LoaderFunctionArgs) {
@@ -16,31 +16,22 @@ export async function loader({ params, request }: LoaderFunctionArgs) {
   }
 
   try {
-    // Get the authenticated user if available
-    let authenticatedUser: User | null = null;
-    try {
-      authenticatedUser = await fetchAuthenticatedUser(request);
-    } catch {
-      // Ignore auth errors - user might not be logged in
-    }
-
     // If the route is /users/me, redirect to the actual username route
     if (username === 'me') {
-      if (!authenticatedUser) {
+      const viewer = await viewerFrom(request);
+      if (!viewer) {
         return redirect('/login');
       }
-      return redirect(`/users/${authenticatedUser.username}`);
+      return redirect(`/users/${viewer.username}`);
     }
-    
-    // Fetch public profile data and report reasons in parallel
-    const [userData, reportReasonsData] = await Promise.all([
-      fetchPublicProfile(username),
+
+    const [page, reportReasonsData] = await Promise.all([
+      getProfilePage(request, username),
       listReportReasons(request)
     ]);
 
     return {
-      user: userData,
-      authenticatedUser,
+      ...page,
       reportReasons: reportReasonsData
     };
   } catch (error: any) {
@@ -80,11 +71,13 @@ export const meta: MetaFunction<typeof loader> = ({ data }) => {
 };
 
 export default function UserProfile() {
-  const { user, authenticatedUser, reportReasons } = useLoaderData<typeof loader>();
+  const { user, authenticatedUser, bio, followers, following, isFollowing, reportReasons } = useLoaderData<typeof loader>();
   
   return (
     <Box sx={{ p: 2 }}>
-      <ProfileDetail initialUser={user} authenticatedUser={authenticatedUser} reportReasons={reportReasons} />
+      <ProfileDetail initialUser={user} authenticatedUser={authenticatedUser}
+        initialBio={bio} initialFollowers={followers} initialFollowing={following}
+        initialIsFollowing={isFollowing} reportReasons={reportReasons} />
     </Box>
   );
 }

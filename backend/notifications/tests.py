@@ -5,7 +5,7 @@ from django.test import Client, TestCase
 from rest_framework.test import APIClient
 
 from .models import Notification, NotificationPreference
-from .tasks import mark_notifications_as_read
+from .tasks import create_follow_notification, create_notification, mark_notifications_as_read
 
 COMPLETE_SETUP = {
     "database_configured": True,
@@ -53,6 +53,14 @@ class RetiredInboxWriteTests(TestCase):
         self.assertFalse(result["success"])
         self.notification.refresh_from_db()
         self.assertFalse(self.notification.is_read)
+
+    def test_queued_follow_notification_tasks_are_inert(self):
+        self.assertFalse(create_follow_notification.run(self.other.id, self.reader.id)["success"])
+        self.assertFalse(create_notification.run(
+            recipient_id=self.reader.id, actor_id=self.other.id,
+            notification_type="new_follower", title="Duplicate follow", message="Old queue",
+        )["success"])
+        self.assertEqual(Notification.objects.filter(notification_type="new_follower").count(), 0)
 
     def test_admin_inbox_and_preferences_are_read_only(self):
         client = Client()

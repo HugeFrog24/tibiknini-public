@@ -122,7 +122,7 @@ def send_follow_notification(sender, instance, created, **kwargs):
     """
     Signal to send an encouraging email when a user gets followed.
     """
-    if created:
+    if created and not settings.BETTER_AUTH_CUTOVER:
         try:
             # Get site information for email context
             site_info = SiteInfo.objects.first()

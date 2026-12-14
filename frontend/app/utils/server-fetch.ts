@@ -40,10 +40,6 @@ export async function fetchAuthenticatedUser(request: Request) {
   });
 }
 
-export async function fetchPublicProfile(username: string) {
-  return fetchFromApi(`/users/${username}/`);
-}
-
 export async function fetchPublicBlogPosts(page?: number, request?: Request) {
   return listPublishedPosts(page, undefined, request);
 }

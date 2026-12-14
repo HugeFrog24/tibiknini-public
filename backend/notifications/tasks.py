@@ -42,10 +42,10 @@ def create_notification(
     Returns:
         Dictionary with success status and notification details
     """
-    # A queued notification from the retired comment writer must not race the
-    # notification inserted by the React Router comment action.
-    if notification_type == NotificationType.COMMENT_ON_POST:
-        return {"success": False, "error": "Django comment notifications retired"}
+    # Queued work from the retired comment and follow writers must not race
+    # notifications inserted by React Router actions.
+    if notification_type in (NotificationType.COMMENT_ON_POST, NotificationType.NEW_FOLLOWER):
+        return {"success": False, "error": "Django content notifications retired"}
     try:
         with transaction.atomic():
             # Get recipient and actor
@@ -215,47 +215,8 @@ def create_comment_notification(comment_id: int, post_author_id: int, commenter_
 
 @shared_task
 def create_follow_notification(follower_id: int, followed_id: int) -> dict[str, Any]:
-    """
-    Create a notification when someone follows a user.
-    
-    Args:
-        follower_id: ID of the user who followed
-        followed_id: ID of the user being followed
-        
-    Returns:
-        Dictionary with success status
-    """
-    try:
-        # Get the follower
-        follower = User.objects.get(id=follower_id)
-        
-        # Get content type for the follow relationship
-        from users.models import Follow
-        content_type = ContentType.objects.get_for_model(Follow)
-        
-        # Find the follow object
-        follow = Follow.objects.get(follower_id=follower_id, following_id=followed_id)
-        
-        # Create notification
-        result = create_notification.delay(
-            recipient_id=followed_id,
-            actor_id=follower_id,
-            notification_type=NotificationType.NEW_FOLLOWER,
-            title=f"{follower.username} started following you",
-            message=f"{follower.username} is now following your updates.",
-            content_type_id=content_type.id,
-            object_id=follow.id,
-            extra_data={
-                'follower_username': follower.username
-            }
-        )
-        
-        logger.info(f"Queued follow notification for user {followed_id}")
-        return {"success": True, "task_id": result.id}
-        
-    except Exception as e:
-        logger.error(f"Error creating follow notification: {e}")
-        return {"success": False, "error": str(e)}
+    # Keep the task name registered to consume messages left in persistent Redis.
+    return {"success": False, "error": "Django follow notifications retired"}
 
 
 @shared_task

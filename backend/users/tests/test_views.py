@@ -103,6 +103,7 @@ class ProfileAPITests(NoOutboundTasksMixin, APITestCase):
             status.HTTP_410_GONE,
         )
 
+    @override_settings(BETTER_AUTH_CUTOVER=False)
     def test_follow_create_get_delete_view(self):
         self.client.force_authenticate(user=self.user1)
         url = reverse("api:users:follow-detail", kwargs={
@@ -117,6 +118,7 @@ class ProfileAPITests(NoOutboundTasksMixin, APITestCase):
         self.assertEqual(self.client.delete(url).status_code, status.HTTP_204_NO_CONTENT)
         self.assertFalse(Follow.objects.filter(follower=self.user1, following=self.user2).exists())
 
+    @override_settings(BETTER_AUTH_CUTOVER=False)
     def test_follow_cannot_impersonate_another_user(self):
         self.client.force_authenticate(user=self.user2)
         url = reverse("api:users:follow-detail", kwargs={
@@ -128,3 +130,30 @@ class ProfileAPITests(NoOutboundTasksMixin, APITestCase):
         )
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         self.assertFalse(Follow.objects.filter(follower=self.user1, following=self.user2).exists())
+
+    @override_settings(BETTER_AUTH_CUTOVER=True)
+    def test_legacy_follow_writes_rejected_after_cutover(self):
+        self.client.force_authenticate(user=self.user1)
+        url = reverse("api:users:follow-detail", kwargs={
+            "follower_username": self.user1.username,
+            "following_username": self.user2.username,
+        })
+        self.assertEqual(self.client.post(url).status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+        Follow.objects.create(follower=self.user1, following=self.user2)
+        self.assertEqual(self.client.get(url).status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.delete(url).status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+        self.assertTrue(Follow.objects.filter(follower=self.user1, following=self.user2).exists())
+
+    @override_settings(BETTER_AUTH_CUTOVER=True)
+    def test_follow_admin_is_read_only_after_cutover(self):
+        self.user1.is_staff = True
+        self.user1.is_superuser = True
+        self.user1.save(update_fields=["is_staff", "is_superuser"])
+        self.client.force_login(self.user1)
+        follow = Follow.objects.create(follower=self.user1, following=self.user2)
+        base = "/admin/users/follow/"
+        self.assertEqual(self.client.get(base).status_code, 200)
+        self.assertEqual(self.client.post(f"{base}add/", {}).status_code, 403)
+        self.assertEqual(self.client.post(f"{base}{follow.id}/change/", {}).status_code, 403)
+        self.assertEqual(self.client.post(f"{base}{follow.id}/delete/", {"post": "yes"}).status_code, 403)
+        self.assertTrue(Follow.objects.filter(pk=follow.id).exists())

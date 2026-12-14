@@ -133,8 +133,10 @@ export async function listNotifications(request: Request) {
     actor_display_name: row.actor_username || "System",
     is_read: row.is_read, created_at: row.created_at.toISOString(),
     read_at: row.read_at?.toISOString() || null,
-    content_url: row.app_label === "blog" && ["blogpost", "comment"].includes(row.model || "") ?
-      postUrl(row.post_id ? dbId(row.post_id) : null, row.post_title) : null,
+    content_url: row.notification_type === "new_follower" && row.actor_username ?
+      `/users/${encodeURIComponent(row.actor_username)}` :
+      row.app_label === "blog" && ["blogpost", "comment"].includes(row.model || "") ?
+        postUrl(row.post_id ? dbId(row.post_id) : null, row.post_title) : null,
     extra_data: row.extra_data || {}, time_since: timeSince(row.created_at),
   }));
   return { count: total, next: page < pages ? page + 1 : null,

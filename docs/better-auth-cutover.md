@@ -125,9 +125,10 @@ submissions and reason loading have moved too; see
 `docs/report-submission-cutover.md`. Staff queue, review, and reason management
 are also on React Router; see `docs/staff-moderation-cutover.md`. The
 notification inbox and preferences have moved too; see
-`docs/notification-inbox-cutover.md`. Remaining unification work includes
-notification producers, profiles and follows, other Django routes, and
-administration before retiring the bridge.
+`docs/notification-inbox-cutover.md`. Public profiles and follows have moved
+too; see `docs/profile-follow-cutover.md`. Remaining unification work includes
+other notification producers, other Django routes, and administration before
+retiring the bridge.
 
 Current upstream references: [React Router integration](https://better-auth.com/docs/integrations/react-router),
 [username plugin](https://better-auth.com/docs/plugins/username),

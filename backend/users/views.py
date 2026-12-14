@@ -217,6 +217,8 @@ class FollowView(APIView):
         return Response(serializer.data)
 
     def post(self, request, follower_username, following_username, format=None):
+        if settings.BETTER_AUTH_CUTOVER:
+            return Response({"detail": "Use the follow server route."}, status=405)
         if not request.user.is_authenticated:
             raise NotAuthenticated()
         if request.user.username != follower_username:
@@ -237,6 +239,8 @@ class FollowView(APIView):
             )
 
     def delete(self, request, follower_username, following_username, format=None):
+        if settings.BETTER_AUTH_CUTOVER:
+            return Response({"detail": "Use the follow server route."}, status=405)
         if not request.user.is_authenticated:
             raise NotAuthenticated()
         if request.user.username != follower_username:
