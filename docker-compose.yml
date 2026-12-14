@@ -355,7 +355,7 @@ services:
     command:
       - >-
         test -f /storage/.tibiknini-prod-data &&
-        grep -qx 'tibiknini-prod-data-v1' /storage/.tibiknini-prod-data &&
+        tr -d '\r' < /storage/.tibiknini-prod-data | grep -qx 'tibiknini-prod-data-v1' &&
         test -d /storage/config &&
         test -d /storage/media &&
         test -d /storage/postgres &&

@@ -10,7 +10,7 @@ import ErrorShell from '../components/ErrorShell';
 import ErrorComponent from '../components/ErrorComponent';
 
 export interface LoaderData {
-  siteData: { site_name: string };
+  siteData: { site_name: string; site_description: string };
   user: User | null;
 }
 
@@ -37,12 +37,12 @@ export const loader = async ({ request }: { request: Request }) => {
     ]);
 
     return {
-      siteData: siteData.status === 'fulfilled' ? siteData.value : { site_name: "Tibiknini" },
+      siteData: siteData.status === 'fulfilled' ? siteData.value : { site_name: "Tibiknini", site_description: "" },
       user: userData.status === 'fulfilled' ? userData.value : null
     };
   } catch {
     return {
-      siteData: { site_name: "Tibiknini" },
+      siteData: { site_name: "Tibiknini", site_description: "" },
       user: null,
     };
   }

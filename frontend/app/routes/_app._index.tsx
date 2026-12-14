@@ -6,11 +6,12 @@ import type { LoaderData } from "./_app";
 export const meta: MetaFunction<never, { 'routes/_app': LoaderData }> = ({ matches }) => {
   const parentData = matches.find(match => match.id === "routes/_app")?.data as LoaderData | undefined;
   const siteName = parentData?.siteData?.site_name || "Tibiknini";
+  const description = parentData?.siteData?.site_description || `Welcome to ${siteName}`;
   return [
     { title: siteName },
-    { name: "description", content: `Welcome to ${siteName}` },
+    { name: "description", content: description },
     { property: "og:title", content: siteName },
-    { property: "og:description", content: `Welcome to ${siteName}` },
+    { property: "og:description", content: description },
     { property: "og:type", content: "website" },
   ];
 };

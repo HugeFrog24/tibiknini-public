@@ -128,6 +128,9 @@ try {
   await step('Email Configuration');
   await page.reload();
   await step('Email Configuration');
+  assert.equal(await page.title(), 'OOBE Production Test');
+  assert.equal(await page.locator('meta[name="description"]').getAttribute('content'),
+    'Local production image setup audit');
   } else {
     await page.goto(`${base}/setup`);
     await step('Email Configuration');
@@ -164,6 +167,12 @@ try {
   await page.getByRole('button', { name: 'Save site identity' }).click();
   assert.equal((await identity).status(), 200);
   await page.getByText('Site identity saved.').waitFor();
+  await page.goto(`${base}/`);
+  assert.equal(await page.title(), 'OOBE Updated Site');
+  assert.equal(await page.locator('meta[name="description"]').getAttribute('content'),
+    'Updated during the local browser audit');
+  assert.equal(await page.locator('meta[property="og:description"]').getAttribute('content'),
+    'Updated during the local browser audit');
   await page.goto(`${base}/blog`);
   await shell();
   assert.match(await page.title(), /OOBE Updated Site/);
