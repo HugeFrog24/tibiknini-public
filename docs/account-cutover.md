@@ -54,6 +54,9 @@ a disposable development database:
 docker exec -e ACCOUNT_DELETE_TEST=1 tibiknini-dev-frontend-dev-1 node tests/account-deletion.integration.mjs
 ```
 
+The marked local release runner also runs this test with its opt-in flag and
+checks that its disposable users are gone afterward.
+
 Implementation references: [Django `on_delete`](https://docs.djangoproject.com/en/5.2/ref/models/fields/#django.db.models.ForeignKey.on_delete),
 [Better Auth password verification and deletion](https://better-auth.com/docs/concepts/users-accounts),
 [node-postgres transactions](https://node-postgres.com/features/transactions),

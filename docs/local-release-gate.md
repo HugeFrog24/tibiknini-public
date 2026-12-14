@@ -28,11 +28,14 @@ The full command checks:
    those four built images. Advisory checks need internet access but no paid
    service or live site.
 4. The pinned Better Auth schema check after setup.
-5. Eighteen comment, report, moderation, notification,
-   profile/follow, editor/media, admin, post/like race, auth limiter, and
-   320 CSS pixel reflow probes. Each probe receives a fresh login allowance in
-   the disposable database. The auth limiter probe also checks its PostgreSQL count across a
-   dev frontend restart and atomic concurrent requests.
+5. Twenty comment, report, moderation, notification, profile/follow,
+   editor/media, admin, post/like race, auth limiter, 320 CSS pixel reflow,
+   account deletion, and presence probes. Each receives a fresh login
+   allowance in the disposable database. The account deletion and presence
+   tests run inside the verified dev frontend container with their explicit
+   opt-in flags; the runner checks for leftover fixture users even if a test
+   fails. The auth limiter probe also checks its PostgreSQL count across a dev
+   frontend restart and atomic concurrent requests.
 
 Logs are in `ABSOLUTE_LOCAL_PATH/logs`. The stack stops at the end, including
 on a test failure, and its bind data remains for inspection. Use
@@ -71,3 +74,13 @@ root with `--probes-only --probe e2e_reflow_320.mjs`. The selected run also
 passed the Better Auth schema check and stopped its stack while preserving the
 bind data. This was a targeted check, not a repeat of all release gates. See
 [reflow-320-audit.md](reflow-320-audit.md) for the manual sweep and fixes.
+
+## Account and presence follow-up on 15 December 2026
+
+The account deletion and presence integration tests now run as the last two
+probes. Both passed in a selected-probe run. A subsequent
+`--probes-only` run passed all 20 probes in sequence. A final selected run
+passed the new fixture cleanup checks, and a database query found zero legacy
+or Better Auth users left by either test. The stack was stopped without
+deleting its bind data. These runs reused built images and did not repeat the
+dependency or image advisory scans.

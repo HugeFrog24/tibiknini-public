@@ -39,6 +39,9 @@ Verification on the disposable dev stack:
 docker exec -e PRESENCE_TEST=1 tibiknini-dev-frontend-dev-1 node tests/presence.integration.mjs
 ```
 
+The marked local release runner also runs this test with its opt-in flag and
+checks that its disposable users are gone afterward.
+
 The integration test covers anonymous, forged-cookie and cross-origin rejection;
 initial snapshots and cross-user broadcasts; two tabs; away status with a
 spoofed user ID; and WebSocket closure after Better Auth sign-out. It creates

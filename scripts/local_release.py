@@ -39,6 +39,11 @@ PROBES = [
     "e2e_auth_rate_limit.mjs",
     "e2e_reflow_320.mjs",
 ]
+CONTAINER_PROBES = {
+    "account-deletion.integration.mjs": ("ACCOUNT_DELETE_TEST", r"^del(victim|survivor)[0-9a-f]{10}$"),
+    "presence.integration.mjs": ("PRESENCE_TEST", r"^presence(alice|bob)[0-9a-f]{10}$"),
+}
+PROBES.extend(CONTAINER_PROBES)
 
 
 def command(label, args, *, cwd=ROOT, env=None, log_dir=None):
@@ -252,7 +257,24 @@ def main():
             command("Reset disposable login bucket", ["docker", "exec", f"{args.project}-postgres-dev-1",
                 "psql", "-X", "-v", "ON_ERROR_STOP=1", "-U", "tibiknini_dev", "-d", "tibiknini_dev",
                 "-c", "DELETE FROM public.\"rateLimit\" WHERE key LIKE '%/sign-in/username'"], log_dir=logs)
-            command(probe, ["node", str(ROOT / "scripts" / probe)], env=probe_env, log_dir=logs)
+            if probe in CONTAINER_PROBES:
+                flag, username_pattern = CONTAINER_PROBES[probe]
+                try:
+                    command(probe, ["docker", "exec", "-e", f"{flag}=1",
+                                    f"{args.project}-frontend-dev-1", "node", f"tests/{probe}"],
+                            env=probe_env, log_dir=logs)
+                finally:
+                    cleanup_sql = ("DO $$ BEGIN IF EXISTS (SELECT 1 FROM users_customuser "
+                                   f"WHERE username ~ '{username_pattern}') OR EXISTS "
+                                   "(SELECT 1 FROM public.\"user\" WHERE email ~ "
+                                   f"'{username_pattern.removesuffix('$')}@example[.]test$') THEN "
+                                   "RAISE EXCEPTION 'Integration probe fixture users remain'; "
+                                   "END IF; END $$;")
+                    command(f"{probe} fixture cleanup", ["docker", "exec", f"{args.project}-postgres-dev-1",
+                            "psql", "-X", "-v", "ON_ERROR_STOP=1", "-U", "tibiknini_dev", "-d", "tibiknini_dev",
+                            "-c", cleanup_sql], log_dir=logs)
+            else:
+                command(probe, ["node", str(ROOT / "scripts" / probe)], env=probe_env, log_dir=logs)
         scope = "selected probes" if args.probes_only or args.probe else "all local gates"
         print(f"[release] PASS: {scope}; logs in {logs}", flush=True)
     finally:
