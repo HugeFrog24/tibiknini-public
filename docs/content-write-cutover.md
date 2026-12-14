@@ -57,9 +57,9 @@ previous cover after the database commit, only when no post still references
 the path. Failed writes clean up a newly written file. A lost process or disk
 failure can still leave an orphan file; reconcile the media directory against
 database paths before removing any such file. Media backups must include the
-mount alongside SQL backups. The dev and restore rehearsal stacks use host
-bind mounts; the current production Compose file still uses a named media
-volume and needs a planned data migration before switching it to a bind mount.
+mount alongside SQL backups. The dev, restore rehearsal, and production stacks
+use host bind mounts. Migrate any existing named media volume before starting
+the new production profile; see `docs/production-storage-deployment.md`.
 
 Tags use Django's existing `blog_tag` and `blog_blogpost_tags` tables. Names
 are lowercase ASCII letters and digits, up to 50 characters; a post can have

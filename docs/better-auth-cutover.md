@@ -13,13 +13,14 @@ effect on the next request.
 
 ## First setup and persistent files
 
-The web wizard remains the configuration path. Compose mounts `./config` at
-`/config` in React Router, presence, and the mail worker. The wizard writes
-`backend.env` there; React Router reads its PostgreSQL connection values. On
+The web wizard remains the configuration path. Compose mounts
+`PROD_DATA_DIR/config` at `/config` in React Router, presence, and the mail
+worker. The wizard writes `backend.env` there; React Router reads its
+PostgreSQL connection values. On
 first auth use, the frontend generates `better-auth-secret` in the same bind
 directory. Keep that directory private, backed up, and outside Git. Make it
-writable by the frontend container before first setup. The production
-PostgreSQL and media named volumes still need a separate bind-mount migration.
+writable by the frontend container before first setup. Existing named-volume
+installations need the migration in `docs/production-storage-deployment.md`.
 
 The old live-host cutover procedure copied Django's `/usr/src/app/.env` into
 `./config/backend.env`. There is no active production host or Django container

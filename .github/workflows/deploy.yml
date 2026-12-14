@@ -58,6 +58,9 @@ jobs:
           python -m pip install pip-audit
           python -m pip_audit -r scripts/redis-audit-requirements.txt --no-deps --disable-pip
 
+      - name: Check production storage mounts
+        run: python scripts/check_compose_storage.py
+
       - name: Install PostgreSQL client for the fresh schema check
         run: |
           sudo apt-get update

@@ -9,7 +9,12 @@ services:
     ports:
       - "80:80"
     volumes:
-      - media_volume:/var/www/media
+      - type: bind
+        source: ${PROD_DATA_DIR:-/srv/tibiknini-data}/media
+        target: /var/www/media
+        read_only: true
+        bind:
+          create_host_path: false
     depends_on:
       frontend:
         condition: service_healthy
@@ -63,8 +68,16 @@ services:
     expose:
       - "3000"
     volumes:
-      - ./config:/config
-      - media_volume:/var/www/media
+      - type: bind
+        source: ${PROD_DATA_DIR:-/srv/tibiknini-data}/config
+        target: /config
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${PROD_DATA_DIR:-/srv/tibiknini-data}/media
+        target: /var/www/media
+        bind:
+          create_host_path: false
     environment:
       - NODE_ENV=production
       - DOMAIN_NAME=${DOMAIN_NAME:-boger.dev}
@@ -76,7 +89,7 @@ services:
       - POSTGRES_PORT=5432
       - POSTGRES_DB=tibiknini
       - POSTGRES_USER=postgres
-      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_PASSWORD=${PROD_DB_PASSWORD:-postgres}
     networks:
       - app_network
     depends_on:
@@ -153,7 +166,11 @@ services:
     expose:
       - "3001"
     volumes:
-      - ./config:/config
+      - type: bind
+        source: ${PROD_DATA_DIR:-/srv/tibiknini-data}/config
+        target: /config
+        bind:
+          create_host_path: false
     environment:
       NODE_ENV: production
       DOMAIN_NAME: ${DOMAIN_NAME:-boger.dev}
@@ -177,7 +194,11 @@ services:
     profiles: ["prod"]
     command: ["node", "mail/worker.mjs"]
     volumes:
-      - ./config:/config
+      - type: bind
+        source: ${PROD_DATA_DIR:-/srv/tibiknini-data}/config
+        target: /config
+        bind:
+          create_host_path: false
     environment:
       NODE_ENV: production
       SETUP_CONFIG_DIR: /config
@@ -185,7 +206,7 @@ services:
       POSTGRES_PORT: 5432
       POSTGRES_DB: tibiknini
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_PASSWORD: ${PROD_DB_PASSWORD:-postgres}
     networks:
       - app_network
     depends_on:
@@ -274,8 +295,15 @@ services:
     image: ${LEGACY_REDIS_IMAGE:-redis:7-alpine}
     profiles: ["legacy-redis-prod"]
     volumes:
-      - redis_data:/data
+      - type: bind
+        source: ${PROD_DATA_DIR:-/srv/tibiknini-data}/redis-archive
+        target: /data
+        bind:
+          create_host_path: false
     command: redis-server --appendonly yes
+    depends_on:
+      prod-storage-check:
+        condition: service_completed_successfully
     networks:
       - app_network
 
@@ -288,13 +316,55 @@ services:
       timeout: 3s
       retries: 12
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - type: bind
+        source: ${PROD_DATA_DIR:-/srv/tibiknini-data}/postgres
+        target: /var/lib/postgresql/data
+        bind:
+          create_host_path: false
     environment:
       - POSTGRES_USER=postgres
-      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_PASSWORD=${PROD_DB_PASSWORD:-postgres}
       - POSTGRES_DB=tibiknini
+    depends_on:
+      prod-storage-check:
+        condition: service_completed_successfully
+      prod-db-check:
+        condition: service_completed_successfully
     networks:
       - app_network
+
+  prod-storage-check:
+    image: alpine:3.25.0
+    profiles: ["prod", "legacy-redis-prod"]
+    network_mode: "none"
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - >-
+        test -f /storage/.tibiknini-prod-data &&
+        grep -qx 'tibiknini-prod-data-v1' /storage/.tibiknini-prod-data &&
+        test -d /storage/config &&
+        test -d /storage/media &&
+        test -d /storage/postgres &&
+        test -d /storage/redis-archive
+    volumes:
+      - type: bind
+        source: ${PROD_DATA_DIR:-/srv/tibiknini-data}
+        target: /storage
+        read_only: true
+        bind:
+          create_host_path: false
+
+  prod-db-check:
+    image: alpine:3.25.0
+    profiles: ["prod"]
+    network_mode: "none"
+    environment:
+      PROD_DB_PASSWORD: ${PROD_DB_PASSWORD:-}
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - >-
+        test -n "$$PROD_DB_PASSWORD" &&
+        test "$$PROD_DB_PASSWORD" != postgres
 
   redis-dev:
     image: ${LEGACY_REDIS_IMAGE:-redis:7-alpine}
@@ -338,11 +408,6 @@ services:
       - ${DEV_DATA_DIR:-./dev-data}/mailpit:/data
     networks:
       - app_network
-
-volumes:
-  media_volume:
-  redis_data:
-  postgres_data:
 
 networks:
   app_network:

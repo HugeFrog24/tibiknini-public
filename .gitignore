@@ -4,6 +4,7 @@ dumps/
 secrets/
 config/
 dev-data/
+prod-data/
 auth-data/
 .env.prod
 .env.dev

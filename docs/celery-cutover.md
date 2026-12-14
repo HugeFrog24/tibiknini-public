@@ -27,7 +27,13 @@ counts. It does not print arguments, email addresses, or message bodies, and
 it does not acknowledge, delete, or execute tasks. A nonzero exit from
 `--require-empty-broker` blocks cutover of that broker.
 
-For a restored or still running deployment, start **only Redis** if needed:
+The current production Compose profile uses
+`PROD_DATA_DIR/redis-archive`, not the old named volume. Before starting it,
+identify the exact old volume, copy it while stopped, and activate the bind
+root using
+[production-storage-deployment.md](production-storage-deployment.md). An empty
+new bind directory would produce a false pass. Audit the copied queue before
+starting any worker. Start **only Redis** if needed:
 
 ```sh
 docker compose --profile legacy-redis-prod up -d redis
@@ -38,8 +44,8 @@ docker run --rm --network YOUR_COMPOSE_PROJECT_app_network \
 ```
 
 Use the same Compose project name as the old deployment and verify the Redis
-container's `/data` mount with `docker inspect` before trusting an empty
-report. Starting a fresh named volume would produce a false pass. Use a Redis
+container's `/data` bind mount with `docker inspect` before trusting an empty
+report. Use a Redis
 version able to read the archive's RDB/AOF format; an older Redis image may
 exit before the audit can run. Set `LEGACY_REDIS_IMAGE=redis:8-alpine` for an
 archive that needs Redis 8, then revert to the image expected by that store's

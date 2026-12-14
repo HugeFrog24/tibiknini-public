@@ -10,8 +10,9 @@ recovery and the web setup wizard.
 The development and production Nginx configs no longer mount or serve
 `/django-static/`. The `static_volume` and Django secret declarations were
 removed from Compose, but this change does not delete any existing Docker
-volume or secret file. The production PostgreSQL and media named volumes
-remain mounted until a reviewed bind-mount migration plan is executed.
+volume or secret file. Production persistence now uses host bind mounts;
+existing named volumes require the reviewed procedure in
+`docs/production-storage-deployment.md` before switching an installation.
 CI builds the React Router and Nginx images and can publish them on a manual
 production workflow dispatch. The old SSH deployment job was removed because
 there is no active production host and its remote Compose file expected a

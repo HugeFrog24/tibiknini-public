@@ -89,18 +89,31 @@ watch command running while editing.
 preserving the `DEV_DATA_DIR` bind directory.
 
 ### Production Environment
+
+Prepare an absolute host directory outside the checkout and follow
+[production-storage-deployment.md](docs/production-storage-deployment.md). The
+default is `/srv/tibiknini-data`; set `PROD_DATA_DIR` to use another path. The
+production profile refuses to start PostgreSQL until that directory has its
+four bind-mount subdirectories, an activation marker, and a non-placeholder
+`PROD_DB_PASSWORD` for database bootstrap. Existing named-volume installations
+must be copied and verified before marking the new directory.
+
 ```bash
-docker compose --profile prod up
+export PROD_DATA_DIR=/srv/tibiknini-data
+read -rsp 'PostgreSQL bootstrap password: ' PROD_DB_PASSWORD
+printf '\n'
+export PROD_DB_PASSWORD
+docker compose --profile prod up -d --build
 ```
 
 Configure CAPTCHA and SMTP through the web setup wizard; no
 reCAPTCHA or email secret files are needed to start the services. PostgreSQL
-is reachable only within the Compose network. The production PostgreSQL,
-Redis archive, and media mounts are legacy named volumes.
+is reachable only within the Compose network. Production PostgreSQL, config,
+media, and the optional Redis archive use host bind mounts. Nginx reads media
+through a read-only mount. Static assets are built into its image.
 Set `DOMAIN_NAME` to the actual site host when deploying outside the original
 `boger.dev` domain; Better Auth uses it for host and cookie handling.
-Plan and verify a data migration before replacing those mounts with host bind
-directories on a production host.
+TLS still needs a host-specific configuration before public traffic.
 
 Celery workers and beat have been removed from Compose, and Redis is excluded
 from the normal `dev` and `prod` profiles. Older Redis data is preserved for a

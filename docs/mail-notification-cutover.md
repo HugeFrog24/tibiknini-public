@@ -41,10 +41,10 @@ Unfollowing and deleting or hiding a comment cancel its pending social email;
 deleting a post also cancels pending comment emails for that post.
 
 The queue lives in the same PostgreSQL data directory as the rest of the
-site. The development stack bind-mounts that directory; the production
-profile still has legacy named mounts that need a separate migration plan.
-No Redis or new volume is added. Do not start an old
-Celery image against a restored persistent Redis queue without inspecting
+site. The development and production stacks bind-mount that directory. An
+existing named PostgreSQL volume needs the migration in
+`docs/production-storage-deployment.md`. No Redis or new volume is added. Do
+not start an old Celery image against a restored persistent Redis queue without inspecting
 the old messages; retired task names remain registered to consume them.
 
 To inspect delivery without exposing mail bodies:
