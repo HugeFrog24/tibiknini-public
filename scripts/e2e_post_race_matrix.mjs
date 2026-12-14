@@ -1,11 +1,22 @@
 import { createFixtureRunner } from './fixture-client.mjs';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 
 const requireFrontend = createRequire(new URL('../frontend/package.json', import.meta.url));
 const { Pool } = requireFrontend('pg');
 const base = process.env.E2E_BASE_URL ?? 'https://boger.dev';
+const database = process.env.E2E_DB_NAME ?? 'restored_site';
+const local = database === 'tibiknini_dev';
+if (local) {
+  const project = process.env.E2E_RELEASE_PROJECT;
+  const dataDir = process.env.E2E_RELEASE_DATA_DIR;
+  assert.ok(project && dataDir, 'Local race probes require a disposable project and data directory');
+  assert.equal(readFileSync(join(dataDir, 'config', '.allow-local-release'), 'utf8').trim(), project);
+  assert.ok(['127.0.0.1', 'localhost'].includes(new URL(base).hostname));
+}
 const tag = randomBytes(5).toString('hex');
 const password = `${randomBytes(18).toString('base64url')}A9!`;
 const users = Object.fromEntries(['reader', 'author', 'staff', 'superuser'].map((role) => [role, {
@@ -13,11 +24,12 @@ const users = Object.fromEntries(['reader', 'author', 'staff', 'superuser'].map(
   email: `e2e-${role}-${tag}@example.test`, password,
 }]));
 const pool = new Pool({ host: process.env.E2E_DB_HOST ?? '127.0.0.1',
-  port: Number(process.env.E2E_DB_PORT ?? 15443), database: 'restored_site',
-  user: process.env.E2E_DB_USER ?? 'rehearsal', password: process.env.E2E_DB_PASSWORD ?? 'rehearsal-only-password' });
+  port: Number(process.env.E2E_DB_PORT ?? 15443), database,
+  user: process.env.E2E_DB_USER ?? (local ? 'tibiknini_dev' : 'rehearsal'),
+  password: process.env.E2E_DB_PASSWORD ?? (local ? 'dev-only-password' : 'rehearsal-only-password') });
 const fixture = createFixtureRunner({
-  container: process.env.E2E_FIXTURE_CONTAINER ?? 'tibiknini-restore-deploy-frontend-1',
-  env: { E2E_ISOLATED_STACK: 'tibiknini-restore-deploy' },
+  container: process.env.E2E_FIXTURE_CONTAINER ?? (local ? `${process.env.E2E_RELEASE_PROJECT}-frontend-dev-1` : 'tibiknini-restore-deploy-frontend-1'),
+  env: local ? {} : { E2E_ISOLATED_STACK: 'tibiknini-restore-deploy' },
 });
 class CookieJar {
   cookies = new Map();
@@ -53,7 +65,7 @@ async function post(jar, title, content = 'Draft body') {
 }
 try {
   const db = await pool.query('SELECT current_database() AS name');
-  assert.equal(db.rows[0].name, 'restored_site', 'Only run against the disposable restored_site database');
+  assert.equal(db.rows[0].name, database, 'Race probe connected to a different database');
   fixture('create', { tag, users: Object.values(users) });
   created = true;
   const jar = new CookieJar();

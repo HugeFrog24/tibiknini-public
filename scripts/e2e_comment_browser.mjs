@@ -3,6 +3,7 @@ import { createFixtureRunner } from "./fixture-client.mjs";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
+import { join } from "node:path";
 
 const requireGlobal = createRequire(join(process.env.APPDATA, "npm", "package.json"));
 const { chromium } = requireGlobal("playwright");
@@ -33,15 +34,32 @@ try {
   assert.equal(signIn.status(), 200, `sign-in: ${(await signIn.text()).slice(0, 160)}`);
   const page = await context.newPage();
   const errors = [];
+  const failedRequests = [];
   page.on("pageerror", (error) => errors.push(error.message));
+  page.on("requestfailed", (request) => failedRequests.push(`${request.method()} ${request.url()}: ${request.failure()?.errorText}`));
+  page.on("response", (response) => {
+    if (response.status() >= 400 && /\/(?:app|node_modules)\//.test(response.url())) {
+      failedRequests.push(`${response.status()} ${response.url()}`);
+    }
+  });
   await page.goto(`${base}/blog/posts/${seed.post_id}/e2e-permission-post-${tag}`, {
     waitUntil: "networkidle",
   });
   const input = page.getByPlaceholder("Write a comment...");
   await input.waitFor();
   const original = `Browser comment ${tag}`;
-  await input.fill(original);
-  await page.getByRole("button", { name: "Post Comment" }).click();
+  const postButton = page.getByRole("button", { name: "Post Comment" });
+  // The SSR textarea can be filled before React attaches its change handler.
+  // Refill after hydration if the controlled button has not become enabled.
+  for (let attempt = 0; attempt < 6; attempt++) {
+    await input.fill("");
+    await input.fill(original);
+    await page.waitForTimeout(250);
+    if (await postButton.isEnabled()) break;
+  }
+  assert.equal(await postButton.isEnabled(), true,
+    `Comment form never hydrated: ${JSON.stringify({ value: await input.inputValue(), errors, failedRequests })}`);
+  await postButton.click();
   await page.getByText(original, { exact: true }).waitFor({ timeout: 10000 });
   await page.waitForFunction(() => {
     const field = document.querySelector('textarea[placeholder="Write a comment..."]');

@@ -3,6 +3,7 @@ import { createFixtureRunner } from "./fixture-client.mjs";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
+import { join } from "node:path";
 
 const requireGlobal = createRequire(join(process.env.APPDATA, "npm", "package.json"));
 const { chromium } = requireGlobal("playwright");
@@ -41,7 +42,7 @@ try {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(`${base}/users/${users.author.username}`, { waitUntil: "networkidle" });
-  await page.getByRole("heading", { name: users.author.username }).waitFor();
+  await page.getByRole("heading", { level: 1, name: users.author.username, exact: true }).waitFor();
   await page.getByRole("tab", { name: "Followers (0)" }).waitFor();
   await page.getByRole("button", { name: "Follow", exact: true }).click();
   await page.getByRole("button", { name: "Unfollow", exact: true }).waitFor();
@@ -65,10 +66,14 @@ try {
   await page.getByRole("tab", { name: "Followers (0)" }).waitFor();
   await page.goto(`${base}/users/me`, { waitUntil: "networkidle" });
   assert.equal(new URL(page.url()).pathname, `/users/${users.reader.username}`);
-  await page.getByRole("heading", { name: users.reader.username }).waitFor();
+  await page.getByRole("heading", { level: 1, name: users.reader.username, exact: true }).waitFor();
   await page.getByRole("button", { name: "Edit Bio" }).click();
   await page.locator("textarea").first().fill(`Profile bio ${tag}`);
+  const savedBio = page.waitForResponse((response) =>
+    response.url().endsWith("/account/me") && response.request().method() === "PATCH");
   await page.getByRole("button", { name: "Save", exact: true }).click();
+  assert.equal((await savedBio).status(), 200);
+  await page.getByRole("button", { name: "Edit Bio" }).waitFor();
   await page.getByText(`Profile bio ${tag}`).waitFor();
   await page.reload({ waitUntil: "networkidle" });
   await page.getByText(`Profile bio ${tag}`).waitFor();

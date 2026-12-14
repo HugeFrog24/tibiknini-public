@@ -9,14 +9,15 @@ import { setTimeout as pause } from "node:timers/promises";
 const project = process.env.E2E_RATE_LIMIT_PROJECT;
 const dataRoot = process.env.E2E_RATE_LIMIT_DATA_DIR;
 const base = process.env.E2E_BASE_URL;
+const local = process.env.E2E_RATE_LIMIT_MODE === "dev";
 if (!project || !dataRoot || !base) throw new Error("Set E2E_RATE_LIMIT_PROJECT, E2E_RATE_LIMIT_DATA_DIR, and E2E_BASE_URL");
 const origin = new URL(base);
-assert.equal(origin.protocol, "https:");
+assert.equal(origin.protocol, local ? "http:" : "https:");
 assert.ok(["localhost", "127.0.0.1"].includes(origin.hostname));
-assert.equal(readFileSync(join(dataRoot, "config", ".allow-e2e-rate-limit"), "utf8").trim(), project);
+assert.equal(readFileSync(join(dataRoot, "config", local ? ".allow-local-release" : ".allow-e2e-rate-limit"), "utf8").trim(), project);
 
-const postgres = `${project}-postgres-1`;
-const frontend = `${project}-frontend-1`;
+const postgres = `${project}-${local ? "postgres-dev" : "postgres"}-1`;
+const frontend = `${project}-${local ? "frontend-dev" : "frontend"}-1`;
 function inspect(name, service, destination, source) {
   const [container] = JSON.parse(execFileSync("docker", ["inspect", name], { encoding: "utf8" }));
   assert.equal(container.Config.Labels["com.docker.compose.project"], project);
@@ -26,14 +27,16 @@ function inspect(name, service, destination, source) {
   assert.equal(mount?.Type, "bind");
   assert.equal(resolve(mount.Source).toLowerCase(), resolve(dataRoot, source).toLowerCase());
 }
-inspect(postgres, "postgres", "/var/lib/postgresql/data", "postgres");
-inspect(frontend, "frontend", "/config", "config");
+inspect(postgres, local ? "postgres-dev" : "postgres", "/var/lib/postgresql/data", "postgres");
+inspect(frontend, local ? "frontend-dev" : "frontend", "/config", "config");
 
 function db(sql) {
   return execFileSync("docker", ["exec", postgres, "psql", "-X", "-v", "ON_ERROR_STOP=1",
-    "-U", "postgres", "-d", "tibiknini", "-Atc", sql], { encoding: "utf8", timeout: 30000 }).trim();
+    "-U", local ? "tibiknini_dev" : "postgres", "-d", local ? "tibiknini_dev" : "tibiknini",
+    "-Atc", sql], { encoding: "utf8", timeout: 30000 }).trim();
 }
-assert.equal(db("SELECT (SELECT count(*) FROM users_customuser) || '|' || (SELECT count(*) FROM blog_blogpost)"), "3|10");
+const counts = db("SELECT (SELECT count(*) FROM users_customuser) || '|' || (SELECT count(*) FROM blog_blogpost)");
+if (!local) assert.equal(counts, "3|10");
 const username = db(`SELECT u.username FROM users_customuser u
   JOIN auth_legacy_user_map m ON m.legacy_user_id = u.id
   WHERE u.is_active AND NOT u.password_change_required LIMIT 1`);
@@ -64,11 +67,11 @@ async function post(path, body, spoof = false) {
   return response.status;
 }
 async function waitForFrontend() {
-  for (let attempt = 0; attempt < 40; attempt++) {
+  for (let attempt = 0; attempt < (local ? 120 : 40); attempt++) {
     const status = execFileSync("docker", ["inspect", frontend, "--format", "{{.State.Health.Status}}"],
       { encoding: "utf8" }).trim();
     if (status === "healthy") return;
-    await pause(250);
+    await pause(local ? 500 : 250);
   }
   throw new Error("Frontend did not recover after restart");
 }
@@ -84,8 +87,14 @@ try {
 
   execFileSync("docker", ["restart", frontend], { timeout: 30000 });
   await waitForFrontend();
-  assert.equal(await post(usernamePath, { username, password: wrongPassword }), 429);
   assert.equal(bucketCount("/sign-in/username"), 3);
+  if (local) {
+    // Vite can take longer than the login window to restart. The stored count
+    // proves persistence; production-image runs additionally require 429.
+    assert.ok([401, 429].includes(await post(usernamePath, { username, password: wrongPassword })));
+  } else {
+    assert.equal(await post(usernamePath, { username, password: wrongPassword }), 429);
+  }
 
   clearTestBuckets();
   const unknown = `missing${randomBytes(8).toString("hex")}`;
@@ -101,7 +110,10 @@ try {
   assert.equal(statuses.filter((status) => status === 404).length, 3, JSON.stringify(statuses));
   assert.equal(statuses.filter((status) => status === 429).length, 13, JSON.stringify(statuses));
   assert.equal(bucketCount("/sign-in/social"), 3);
-  console.log("PASS: login limit persists across restart, unknown users count, and concurrent requests are atomic");
+  assert.equal(db("SELECT (SELECT count(*) FROM users_customuser) || '|' || (SELECT count(*) FROM blog_blogpost)"), counts);
+  console.log(local
+    ? "PASS: login counter persists across dev restart, unknown users count, and concurrent requests are atomic"
+    : "PASS: login limit persists across restart, unknown users count, and concurrent requests are atomic");
 } finally {
   clearTestBuckets();
 }

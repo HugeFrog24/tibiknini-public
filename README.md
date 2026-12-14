@@ -88,6 +88,22 @@ watch command running while editing.
 `docker compose -p tibiknini-dev --profile dev down` stops the stack while
 preserving the `DEV_DATA_DIR` bind directory.
 
+### Local release gate
+
+On Windows with Docker Desktop, Node, Python, Chrome, and global Playwright,
+run the local release gate with a new data directory outside this checkout:
+
+```powershell
+python scripts/local_release.py --data-dir "$env:LOCALAPPDATA\tibiknini-local-release-data"
+```
+
+It builds and audits the production images, typechecks and tests the frontend,
+checks Compose bind mounts and the Better Auth schema, then runs the browser
+and race probes against a marked disposable dev stack. It stops that project
+without deleting its bind-mounted data. See
+[the local release gate](docs/local-release-gate.md) for the probe list,
+ports, logs, and scope.
+
 ### Production Environment
 
 Prepare an absolute host directory outside the checkout and follow

@@ -1,0 +1,61 @@
+# Local release gate
+
+Run `python scripts/local_release.py --data-dir ABSOLUTE_LOCAL_PATH` from the
+repository root. The path must be outside the checkout and either absent or
+already marked for the same `tibiknini-local-release` Compose project. On this
+Windows SMB checkout, put the data directory on a local drive. The runner
+creates `config`, `media`, `postgres`, and `mailpit` bind directories plus a
+`config/.allow-local-release` marker. It checks Compose labels and bind sources
+before it seeds fixtures and refuses a running project pointed at a different
+bind root. It never removes the bind directories or their data.
+
+The default loopback ports are `18100` for Nginx, `18101` for Vite, `18102`
+for Mailpit, and `18103` for PostgreSQL. Pass `--web-port`, `--app-port`,
+`--mail-port`, and `--db-port` to change them. The runner uses the setup
+resource routes to configure an empty database, a disposable admin, a site
+without external CAPTCHA, and local Mailpit SMTP. It does not exercise the
+wizard's visual clickthrough; that is a separate OOBE regression.
+
+The full command checks:
+
+1. Production Compose bind mounts and the resolved disposable dev Compose file.
+2. Frontend typecheck, permission and password tests, the production frontend
+   build, and the Nginx, PostgreSQL, and Redis audit image builds.
+3. Full and production-only `npm audit`, `pip-audit` of the pinned standalone
+   Redis audit dependency, and Docker Scout critical/high/medium checks of
+   those four built images. Advisory checks need internet access but no paid
+   service or live site.
+4. The pinned Better Auth schema check after setup.
+5. Seventeen existing comment, report, moderation, notification,
+   profile/follow, editor/media, admin, post/like race, and auth limiter
+   probes. Each probe receives a fresh login allowance in the disposable
+   database. The auth limiter probe also checks its PostgreSQL count across a
+   dev frontend restart and atomic concurrent requests.
+
+Logs are in `ABSOLUTE_LOCAL_PATH/logs`. The stack stops at the end, including
+on a test failure, and its bind data remains for inspection. Use
+`--probes-only --probe e2e_comment_browser.mjs` to rerun one probe with the
+existing images and setup, or `--keep-running` when a failure needs live
+inspection. Run the full command again after a fix.
+
+## Result on 14 December 2026
+
+A marked local Docker Desktop stack completed the full gate, then a second
+run created an empty bind directory, completed setup without manual input,
+and passed the same gate. The two npm audits and `pip-audit` found no known
+vulnerabilities; Docker Scout found no
+critical, high, or medium findings in the four built images. Typecheck,
+production builds, Better Auth schema check, and all 17 probes passed. The
+project was stopped without removing its PostgreSQL, config, media, or
+Mailpit bind data. With the second project running, a deliberately mismatched
+bind root was rejected before Compose could change its mounts.
+
+This run does not replay the September archive or prove a public host's DNS,
+trusted TLS, firewall, external SMTP, or host backup and restore. The
+production-image auth limiter rehearsal in `better-auth-cutover.md` retains
+the strict post-restart 429 assertion; a Vite dev restart can outlast the
+short login window, so this gate checks its stored count across that restart.
+
+Vite's [dependency optimization guidance](https://vite.dev/guide/dep-pre-bundling.html)
+explains why scanning lazy route imports at startup avoids outdated dependency
+requests during browser hydration.

@@ -1,7 +1,8 @@
-// Run only against the marked restored_site Docker clone with loopback HTTPS and PostgreSQL.
+// Run against a marked restored-site clone or a marked disposable local-release stack.
 import { createFixtureRunner } from "./fixture-client.mjs";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,6 +11,15 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const requireFrontend = createRequire(join(root, "frontend", "package.json"));
 const { Pool } = requireFrontend("pg");
 const base = process.env.E2E_BASE_URL ?? "https://boger.dev";
+const database = process.env.E2E_DB_NAME ?? "restored_site";
+const local = database === "tibiknini_dev";
+if (local) {
+  const project = process.env.E2E_RELEASE_PROJECT;
+  const dataDir = process.env.E2E_RELEASE_DATA_DIR;
+  assert.ok(project && dataDir, "Local race probes require a disposable project and data directory");
+  assert.equal(readFileSync(join(dataDir, "config", ".allow-local-release"), "utf8").trim(), project);
+  assert.ok(["127.0.0.1", "localhost"].includes(new URL(base).hostname));
+}
 const tag = randomBytes(5).toString("hex");
 const password = `${randomBytes(18).toString("base64url")}A9!`;
 const users = Object.fromEntries(["reader", "author", "staff", "superuser"].map((role) => [role, {
@@ -17,14 +27,14 @@ const users = Object.fromEntries(["reader", "author", "staff", "superuser"].map(
   email: `e2e-${role}-${tag}@example.test`, password,
 }]));
 const pool = new Pool({ host: process.env.E2E_DB_HOST ?? "127.0.0.1",
-  port: Number(process.env.E2E_DB_PORT ?? 15443), database: "restored_site",
-  user: process.env.E2E_DB_USER ?? "rehearsal",
-  password: process.env.E2E_DB_PASSWORD ?? "rehearsal-only-password" });
+  port: Number(process.env.E2E_DB_PORT ?? 15443), database,
+  user: process.env.E2E_DB_USER ?? (local ? "tibiknini_dev" : "rehearsal"),
+  password: process.env.E2E_DB_PASSWORD ?? (local ? "dev-only-password" : "rehearsal-only-password") });
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const fixture = createFixtureRunner({
-  container: process.env.E2E_FIXTURE_CONTAINER ?? "tibiknini-restore-deploy-frontend-1",
-  env: { E2E_ISOLATED_STACK: "tibiknini-restore-deploy" },
+  container: process.env.E2E_FIXTURE_CONTAINER ?? (local ? `${process.env.E2E_RELEASE_PROJECT}-frontend-dev-1` : "tibiknini-restore-deploy-frontend-1"),
+  env: local ? {} : { E2E_ISOLATED_STACK: "tibiknini-restore-deploy" },
 });
 
 class CookieJar {
@@ -69,7 +79,7 @@ async function count(postId) {
 let created = false;
 try {
   const db = await pool.query("SELECT current_database() AS name");
-  assert.equal(db.rows[0].name, "restored_site", "Only run on the disposable restored_site clone");
+  assert.equal(db.rows[0].name, database, "Race probe connected to a different database");
   const ids = fixture("create", { tag, users: Object.values(users) });
   created = true;
   const reader = await login("reader");

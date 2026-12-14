@@ -116,7 +116,7 @@ services:
       dockerfile: Dockerfile.dev
     profiles: ["dev"]
     ports:
-      - "127.0.0.1:5173:5173"
+      - "127.0.0.1:${DEV_APP_PORT:-5173}:5173"
     volumes:
       - ${DEV_DATA_DIR:-./dev-data}/config:/config
       - ${DEV_DATA_DIR:-./dev-data}/media:/app/media

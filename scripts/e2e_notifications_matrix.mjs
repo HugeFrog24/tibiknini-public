@@ -112,7 +112,7 @@ try {
     WHERE title = 'E2E notification 1 ${tag}'`));
   const secondId = Number(db(`SELECT id FROM notifications_notification
     WHERE title = 'E2E notification 2 ${tag}'`));
-  const reader = await login("reader");
+  let reader = await login("reader");
   const author = await login("author");
 
   status("anonymous list", await request("/account/notifications"), 401);
@@ -170,6 +170,8 @@ try {
   status("deactivation while mark read waits", deactivated, 401);
   assert.equal(db(`SELECT is_read FROM notifications_notification WHERE id = ${firstId}`), "f");
   db(`UPDATE users_customuser SET is_active = true WHERE id = ${readerId}`);
+  status("old session remains revoked after reactivation", await request("/account/notifications", { jar: reader }), 401);
+  reader = await login("reader");
   const marked = await Promise.all([
     request(`/account/notifications/${firstId}`, { jar: reader, method: "PATCH", body: { is_read: true } }),
     request(`/account/notifications/${firstId}`, { jar: reader, method: "PATCH", body: { is_read: true } }),

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
+import { join } from "node:path";
 
 const requireGlobal = createRequire(join(process.env.APPDATA, "npm", "package.json"));
 const { chromium } = requireGlobal("playwright");

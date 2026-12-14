@@ -68,6 +68,10 @@ after the route change. The repeatable
 disposable certificate with `NODE_EXTRA_CA_CERTS`. It verifies the container
 project labels and bind sources before it changes counters or restarts the
 frontend; run it only against a disposable clone.
+The local release gate also runs this probe against a marked dev stack with
+`E2E_RATE_LIMIT_MODE=dev`. Because Vite can take longer than the login window
+to restart, that mode checks that the stored count survives the restart; the
+production-image mode continues to require a post-restart `429`.
 
 Upstream: [Better Auth rate-limit storage and proxy IP guidance](https://better-auth.com/docs/concepts/rate-limit)
 and [Better Auth migrations](https://better-auth.com/docs/concepts/cli).
