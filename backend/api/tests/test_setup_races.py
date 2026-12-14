@@ -37,6 +37,7 @@ class SetupStateRaceTests(TestCase):
                 get_setup_status()
                 self.assertEqual(os.environ["POSTGRES_DB"], "original")
 
+    @override_settings(BETTER_AUTH_CUTOVER=False)
     def test_site_step_requires_admin_step(self):
         setup_status = {
             "database_configured": True,

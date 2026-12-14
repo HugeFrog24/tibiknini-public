@@ -4,7 +4,6 @@ import Login from "../components/Login";
 import Typography from "@mui/material/Typography";
 import CircularProgress from "@mui/material/CircularProgress";
 import UserContext from "../contexts/UserContext";
-import api from "../utils/api";
 import { fetchCaptchaConfig } from "../utils/captcha.server";
 import { captchaRecoveryAvailable } from "../auth/captcha-recovery.server";
 
@@ -25,11 +24,6 @@ export default function LoginPage() {
   React.useEffect(() => {
     setIsClient(true);
   }, []);
-
-  React.useEffect(() => {
-    // Set the navigate function for the API utility
-    api.setNavigate(navigate);
-  }, [navigate]);
 
   const handleLogin = async (username: string, password: string, recaptcha: string) => {
     try {

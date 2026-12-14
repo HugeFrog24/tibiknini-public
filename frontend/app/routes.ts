@@ -29,6 +29,7 @@ export default [
   route("content/posts/:postId/like", "routes/content.posts.$postId.like.ts"),
   route("content/report-reasons", "routes/content.report-reasons.ts"),
   route("content/reports", "routes/content.reports.ts"),
+  route("content/users/id/:userId", "routes/content.users.$userId.ts"),
   route("content/users/:username/follow", "routes/content.users.$username.follow.ts"),
   route("content/moderation/reports/:reportId/review", "routes/content.moderation.reports.$reportId.review.ts"),
   route("content/moderation/reasons", "routes/content.moderation.reasons.ts"),

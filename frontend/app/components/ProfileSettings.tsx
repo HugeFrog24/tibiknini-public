@@ -20,7 +20,7 @@ import {
   Grid,
 } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material';
-import { deleteAccount, updateAccount } from '../utils/account-client';
+import { AccountWriteError, deleteAccount, updateAccount } from '../utils/account-client';
 import UserContext from '../contexts/UserContext';
 import { handleLogout as handleLogoutUtil } from '../utils/auth';
 import { authClient } from '../auth/auth-client';
@@ -51,6 +51,7 @@ export default function ProfileSettings() {
   const [deleteSuccess, setDeleteSuccess] = useState(false);
   const [deleteError, setDeleteError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
   const [notification, setNotification] = useState<NotificationState>({
     open: false,
     message: '',
@@ -87,12 +88,14 @@ export default function ProfileSettings() {
 
   const handleClickOpen = () => {
     setDeleteError('');
+    setDeletePassword('');
     setOpen(true);
   };
 
   const handleClose = async () => {
     setOpen(false);
     setConfirmDelete(false);
+    setDeletePassword('');
     if (deleteSuccess) {
       // Create a wrapper function that matches the expected signature
       const handleLogout = () => handleLogoutUtil(navigate, () => updateUser(null));
@@ -103,11 +106,14 @@ export default function ProfileSettings() {
   const handleDeleteProfile = async () => {
     setDeleteInProgress(true);
     try {
-      await deleteAccount();
+      await deleteAccount(deletePassword);
       setDeleteSuccess(true);
+      setDeletePassword('');
     } catch (error) {
       console.error('Error deleting profile:', error);
-      setDeleteError('Could not delete the account. Please try again.');
+      setDeleteError(error instanceof AccountWriteError
+        ? error.fields.password || error.fields.detail || 'Could not delete the account.'
+        : 'Could not delete the account. Please try again.');
     }
     setDeleteInProgress(false);
   };
@@ -373,6 +379,15 @@ export default function ProfileSettings() {
                 }
                 label="I understand the consequences of this action"
               />
+              <TextField
+                fullWidth
+                type="password"
+                label="Current password"
+                autoComplete="current-password"
+                value={deletePassword}
+                onChange={(event) => { setDeletePassword(event.target.value); setDeleteError(''); }}
+                sx={{ mt: 2 }}
+              />
             </>
           )}
         </DialogContent>
@@ -384,7 +399,7 @@ export default function ProfileSettings() {
             <Button 
               onClick={handleDeleteProfile} 
               color="error" 
-              disabled={deleteInProgress || !confirmDelete}
+              disabled={deleteInProgress || !confirmDelete || !deletePassword}
             >
               Delete
             </Button>

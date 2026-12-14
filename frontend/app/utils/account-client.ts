@@ -24,10 +24,12 @@ export function updateAccount(body: Record<string, unknown>) {
   return writeAccount("/account/me", "PATCH", body);
 }
 
-export async function deleteAccount(): Promise<void> {
+export async function deleteAccount(password: string): Promise<void> {
   const response = await fetch("/account/me", {
     method: "DELETE",
     credentials: "same-origin",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ password }),
   });
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));

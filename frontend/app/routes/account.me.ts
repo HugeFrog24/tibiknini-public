@@ -1,16 +1,14 @@
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import {
   AccountInputError,
-  deleteAccount,
   readAccountJson,
   requireCurrentAccount,
   requireFinishedSetup,
-  requireSameOrigin,
   requireSameOriginJson,
   updateAccountBio,
   updateAccountName,
 } from "../auth/account.server";
-import { prepareAccountImageDirectory } from "../auth/account-image.server";
+import { deleteAccount } from "../auth/account-deletion.server";
 import { getCurrentUserProfile } from "../auth/current-profile.server";
 
 export async function loader({ request }: LoaderFunctionArgs) {
@@ -30,13 +28,12 @@ export async function action({ request }: ActionFunctionArgs) {
     return new Response("Method not allowed", { status: 405 });
   }
   try {
-    if (request.method === "PATCH") requireSameOriginJson(request);
-    else requireSameOrigin(request);
+    requireSameOriginJson(request);
     await requireFinishedSetup();
     const account = await requireCurrentAccount(request);
     if (request.method === "DELETE") {
-      await prepareAccountImageDirectory(account.uuid);
-      await deleteAccount(request);
+      const body = await readAccountJson(request);
+      await deleteAccount(request, account, body.password);
       return new Response(null, { status: 204 });
     }
     const body = await readAccountJson(request);

@@ -339,7 +339,6 @@ services:
     environment:
       - NODE_ENV=production
       - DOMAIN_NAME=${DOMAIN_NAME:-boger.dev}
-      - API_URL=http://django:8000
       - SETUP_CONFIG_DIR=/config
       - MEDIA_PATH=/var/www/media
       - MEDIA_OWNER_UID=999
@@ -352,7 +351,7 @@ services:
     networks:
       - app_network
     depends_on:
-      django:
+      postgres:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/setup').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
@@ -374,7 +373,6 @@ services:
     environment:
       - NODE_ENV=development
       - DOMAIN_NAME=nginx-dev
-      - API_URL=http://django-dev:8000
       - SETUP_CONFIG_DIR=/config
       - MEDIA_PATH=/app/media
       - MEDIA_OWNER_UID=999
@@ -388,7 +386,7 @@ services:
     networks:
       - app_network
     depends_on:
-      django-dev:
+      postgres-dev:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5173/setup').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]

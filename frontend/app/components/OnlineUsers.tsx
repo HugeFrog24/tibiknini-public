@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import { Avatar, Badge, List, ListItem, ListItemAvatar, ListItemText, Paper, Typography } from '@mui/material';
 import FiberManualRecordIcon from '@mui/icons-material/FiberManualRecord';
 import usePresence from '../hooks/usePresence';
-import api from '../utils/api';
 
 interface OnlineUsersProps {
   className?: string;
@@ -12,7 +11,6 @@ interface UserDetails {
   id: number;
   username: string;
   avatar?: string;
-  email?: string;
 }
 
 const OnlineUsers: React.FC<OnlineUsersProps> = ({ className }) => {
@@ -25,15 +23,17 @@ const OnlineUsers: React.FC<OnlineUsersProps> = ({ className }) => {
       const uniqueUserIds = [...new Set(onlineUsers.map(user => user.user))];
       
       try {
-        const userDetailsPromises = uniqueUserIds.map(userId => 
-          api.get<UserDetails>(`/users/id/${userId}/`)
-        );
+        const userDetailsPromises = uniqueUserIds.map(async (userId) => {
+          const response = await fetch(`/content/users/id/${encodeURIComponent(userId)}`);
+          if (!response.ok) throw new Error(`Could not load online user ${userId}`);
+          return response.json() as Promise<UserDetails>;
+        });
         
         const responses = await Promise.all(userDetailsPromises);
         const newUserDetails: Record<string, UserDetails> = {};
         
         responses.forEach((response, index) => {
-          newUserDetails[uniqueUserIds[index]] = response.data;
+          newUserDetails[uniqueUserIds[index]] = response;
         });
         
         setUserDetails(newUserDetails);

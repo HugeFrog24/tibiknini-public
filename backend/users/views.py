@@ -1,7 +1,6 @@
 import logging
 import os
 import secrets
-from pathlib import Path
 from datetime import datetime, timedelta
 
 from django.conf import settings
@@ -10,7 +9,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.cache import cache
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.core.mail import send_mail
-from django.db import connection, transaction
+from django.db import transaction
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django.template.loader import render_to_string
@@ -294,6 +293,8 @@ class ProfileDeleteView(generics.DestroyAPIView):
     serializer_class = ProfileSerializer
 
     def destroy(self, request, *args, **kwargs):
+        if settings.BETTER_AUTH_CUTOVER:
+            return Response({"detail": "Use the account server route."}, status=410)
         # Keep the profile row locked from the read through file cleanup and
         # deletion. A concurrent frontend image update locks the same row.
         with transaction.atomic():
@@ -307,29 +308,6 @@ class ProfileDeleteView(generics.DestroyAPIView):
     def perform_destroy(self, instance):
         with transaction.atomic():
             user = User.objects.select_for_update().get(pk=instance.user_id)
-            if settings.BETTER_AUTH_CUTOVER:
-                # The public account route verifies the Better Auth session and
-                # forwards this request internally. Keep Django's ORM cascade
-                # until the content model is migrated.
-                secret_path = Path(settings.SETUP_CONFIG_DIR or settings.BASE_DIR) / "auth-bridge-secret"
-                try:
-                    expected = secret_path.read_text().strip()
-                except OSError:
-                    expected = ""
-                supplied = self.request.headers.get("x-account-delete-secret", "")
-                if not expected or not secrets.compare_digest(supplied, expected):
-                    raise PermissionDenied("Use the account server route.")
-                with connection.cursor() as cursor:
-                    cursor.execute(
-                        "DELETE FROM verification WHERE value = %s AND identifier LIKE 'reset-password:%%'",
-                        [str(user.uuid)],
-                    )
-                    cursor.execute(
-                        "DELETE FROM auth_legacy_user_map WHERE legacy_user_id = %s",
-                        [user.id],
-                    )
-                    # Better Auth cascades credential accounts and sessions.
-                    cursor.execute('DELETE FROM "user" WHERE id = %s', [str(user.uuid)])
             instance.delete()
             user.delete()
 

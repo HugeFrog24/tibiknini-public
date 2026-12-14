@@ -84,8 +84,8 @@ export async function uploadAccountImage(userUuid: string, request: Request) {
   const path = join(root, relative);
   const userDirectory = join(root, "profile_pics", userUuid);
   await mkdir(userDirectory, { recursive: true });
-  // Django still performs ORM cascades on account deletion. Give its pinned
-  // non-root UID ownership of the directory so it can remove profile files.
+  // Keep the shared bind mount writable by the pinned backend UID during the
+  // gradual cutover, including older uploads still served through Nginx.
   await prepareAccountImageDirectory(userUuid);
   try {
     await writeFile(path, output, { flag: "wx", mode: 0o644 });
@@ -150,4 +150,8 @@ export async function deleteAccountImage(userUuid: string) {
     client.release();
   }
   await removeOldImage(root, userUuid, oldImage);
+}
+
+export async function removeDeletedAccountImage(userUuid: string, image: string) {
+  await removeOldImage(mediaRoot(), userUuid, image);
 }

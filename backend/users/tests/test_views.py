@@ -103,6 +103,16 @@ class ProfileAPITests(NoOutboundTasksMixin, APITestCase):
             status.HTTP_410_GONE,
         )
 
+    @override_settings(BETTER_AUTH_CUTOVER=True)
+    def test_legacy_account_deletion_rejected_after_cutover(self):
+        self.client.force_authenticate(user=self.user1)
+        response = self.client.delete(
+            reverse("api:users:profile-delete"),
+            HTTP_X_ACCOUNT_DELETE_SECRET="old-bridge-secret",
+        )
+        self.assertEqual(response.status_code, status.HTTP_410_GONE)
+        self.assertTrue(CustomUser.objects.filter(pk=self.user1.pk).exists())
+
     @override_settings(BETTER_AUTH_CUTOVER=False)
     def test_follow_create_get_delete_view(self):
         self.client.force_authenticate(user=self.user1)

@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
-import { getApiUrl } from "../env.server";
-import { bridgeSecret, getReadyAuth } from "./auth.server";
+import { getReadyAuth } from "./auth.server";
 import { hashCompatiblePassword } from "./password.server";
 import { validateNewPassword } from "./password-policy";
 export { requireFinishedSetup } from "../setup/setup-config.server";
@@ -219,32 +218,4 @@ export async function updateAccountBio(accountId: string, input: Record<string, 
   `, [accountId, bio]);
   if (!changed.rowCount) throw new Response("Unauthorized", { status: 401 });
   return { bio: changed.rows[0].bio as string };
-}
-
-export async function deleteAccount(request: Request) {
-  // Django owns the content relations for now, including ORM-only CASCADE and
-  // SET_NULL behavior. The account route is the sole public delete entry point.
-  const apiUrl = getApiUrl();
-  const cookie = request.headers.get("cookie") || "";
-  const csrfResponse = await fetch(`${apiUrl}/api/set-csrf-token/`, {
-    headers: { cookie },
-    signal: AbortSignal.timeout(5000),
-  });
-  if (!csrfResponse.ok) throw new Error("Could not establish account deletion CSRF token");
-  const csrf = csrfResponse.headers.get("set-cookie")?.match(/(?:^|;\s*)csrftoken=([^;]+)/)?.[1];
-  if (!csrf) throw new Error("Account deletion CSRF token is missing");
-  const response = await fetch(`${apiUrl}/api/users/me/delete/`, {
-    method: "DELETE",
-    headers: {
-      cookie: `${cookie}; csrftoken=${csrf}`,
-      "x-csrftoken": csrf,
-      "x-account-delete-secret": bridgeSecret(),
-      origin: new URL(apiUrl).origin,
-    },
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (response.status === 401 || response.status === 403) {
-    throw new Response("Unauthorized", { status: 401 });
-  }
-  if (response.status !== 204) throw new Error(`Account deletion failed: ${response.status}`);
 }
