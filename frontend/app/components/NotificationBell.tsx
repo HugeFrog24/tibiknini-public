@@ -130,8 +130,8 @@ const NotificationBell: React.FC = () => {
           sx: {
             width: 400,
             maxWidth: 'calc(100vw - 32px)',
-            maxHeight: 500,
-            overflow: 'auto'
+            maxHeight: 'min(500px, calc(100dvh - 32px))',
+            overflowY: 'auto'
           }
         }}
       >

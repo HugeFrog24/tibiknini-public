@@ -213,8 +213,8 @@ const NavigationBar: React.FC<NavigationBarProps> = ({ toggleDarkMode, siteTitle
   };
 
   const drawer = (
-    <Box onClick={handleDrawerToggle} sx={{ width: 250 }}>
-      <Typography variant="h6" sx={{ p: 2, borderBottom: 1, borderColor: 'divider' }}>
+    <Box onClick={handleDrawerToggle} sx={{ width: '100%', minWidth: 0 }}>
+      <Typography variant="h6" sx={{ p: 2, borderBottom: 1, borderColor: 'divider', overflowWrap: 'anywhere' }}>
         {siteTitle}
       </Typography>
       <List>
@@ -238,7 +238,7 @@ const NavigationBar: React.FC<NavigationBarProps> = ({ toggleDarkMode, siteTitle
               <ListItemIcon sx={{ minWidth: 40 }}>
                 {item.icon}
               </ListItemIcon>
-              <ListItemText primary={item.label} />
+              <ListItemText primary={item.label} sx={{ minWidth: 0, overflowWrap: 'anywhere' }} />
             </Button>
           </ListItem>
         ))}
@@ -279,7 +279,11 @@ const NavigationBar: React.FC<NavigationBarProps> = ({ toggleDarkMode, siteTitle
           }}
           sx={{
             display: { xs: 'block', lg: 'none' },
-            '& .MuiDrawer-paper': { boxSizing: 'border-box', width: 250 },
+            '& .MuiDrawer-paper': {
+              boxSizing: 'border-box',
+              width: 'min(320px, calc(100vw - 32px))',
+              overflowX: 'hidden',
+            },
           }}
         >
           {drawer}

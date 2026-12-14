@@ -27,9 +27,9 @@ Scans used axe-core WCAG 2 A/AA and WCAG 2.1 A/AA tags in headless Chrome. Keybo
 - Toast fade-in briefly made text fail contrast checks. The Snackbar now appears at full opacity.
 - The reset form's password-strength bar had no accessible name, while its visible “Strong” label had low contrast. The bar is hidden from assistive technology and the text uses the theme's readable secondary color.
 
-## Remaining manual checks
+## Follow-up and remaining note
 
-- Test with a real screen reader and browser zoom at 200% and 400%. This pass used keyboard and automated scans, plus visual checks at fixed widths.
+- A focused Windows Narrator pass and actual Chrome zoom checks at 200% and 400% are documented in [screenreader-zoom-audit.md](screenreader-zoom-audit.md).
 - The gateway page uses its static `Tibiknini` brand while the application is unreachable; it cannot fetch the configured site title during an outage.
 
 The disposable stack was shut down with `docker compose down` and no volume deletion. Its bind data was retained for review.
