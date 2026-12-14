@@ -19,17 +19,13 @@ per one-hour window. Retry receipts and rate counters are initialized with
 Better Auth after an archived SQL restore; the replayed moderation tables
 retain their original schema.
 
-The dialogs keep errors visible and close only after success. The staff queue
-continues to read Django's report list, so new reports appear there without a
-read schema migration. The old Django report-create endpoint now returns 405
-for authenticated callers, and Django admin cannot add a report. Existing
-staff report listing and verdict review remain on Django and Celery for the
-next cutover. The web database setup step runs Django's
-`init_report_reasons` command, which seeds five defaults only when the table
-is empty. A restored site that skips that web step must ensure it has active
-reasons before accepting reports. The production gateway does not expose
-Django admin, so editing reason choices through the web remains part of the
-staff moderation cutover.
+The dialogs keep errors visible and close only after success. The old Django
+report-create endpoint now returns 405 for authenticated callers, and Django
+admin cannot add a report. Staff queue, verdict review, and reason management
+now run through React Router; see `docs/staff-moderation-cutover.md`. The web
+database setup step runs Django's `init_report_reasons` command, which seeds
+five defaults only when the table is empty. A restored site that skips that
+web step must ensure it has active reasons before accepting reports.
 
 The disposable development-stack gate is
 `node scripts/e2e_report_matrix.mjs` followed by

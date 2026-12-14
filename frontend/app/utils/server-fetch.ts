@@ -52,46 +52,6 @@ export async function fetchPublicBlogPost(postId: string, request?: Request) {
   return getPostById(postId, request);
 }
 
-export async function fetchReports(request: Request, page?: number) {
-  const query = page ? `?page=${page}` : '';
-  return fetchFromApi(`/moderation/reports/${query}`, {
-    headers: {
-      Cookie: request.headers.get('Cookie') || '',
-    },
-  });
-}
-
-export async function reviewReport(reportId: string, verdict: string, note: string, request: Request) {
-  return fetchFromApi(`/moderation/reports/${reportId}/review/`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Cookie: request.headers.get('Cookie') || '',
-      'X-CSRFToken': extractCSRFToken(request),
-    },
-    body: JSON.stringify({
-      verdict,
-      note: note || '',
-    }),
-  });
-}
-
-// Helper function to extract CSRF token from request
-function extractCSRFToken(request: Request): string {
-  // Try header first
-  const headerToken = request.headers.get('x-csrftoken');
-  if (headerToken) return headerToken;
-  
-  // Extract from cookies
-  const cookie = request.headers.get('cookie');
-  if (cookie) {
-    const csrfMatch = cookie.match(/csrftoken=([^;]+)/);
-    if (csrfMatch) return csrfMatch[1];
-  }
-  
-  return '';
-}
-
 export async function fetchPrivacyPolicy() {
   return fetchFromApi('/privacy_policy/');
 }

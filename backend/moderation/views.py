@@ -46,66 +46,11 @@ class ContentReportViewSet(
 
     @action(detail=True, methods=["post"])
     def review(self, request, pk=None):
-        """
-        Review a report with a verdict and optional note.
-        Only staff members can review reports.
-        Uses Celery for async processing.
-        """
-        if not request.user.is_staff:
-            return Response(
-                {"detail": "You do not have permission to review reports."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
-        report = self.get_object()
-        verdict = request.data.get("verdict")
-        note = request.data.get("note", "")
-
-        if not verdict:
-            return Response(
-                {"verdict": ["This field is required."]},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        if verdict not in dict(ContentReport.VERDICT_CHOICES):
-            return Response(
-                {"verdict": ["Invalid verdict choice."]},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        # Check if report is already reviewed
-        if report.verdict != 'pending':
-            return Response(
-                {"detail": "This report has already been reviewed."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        try:
-            # Import here to avoid circular imports
-            from .tasks import process_moderation_review
-            
-            # Queue the moderation task for async processing
-            task = process_moderation_review.delay(
-                report_id=pk,
-                reviewer_id=request.user.id,
-                verdict=verdict,
-                note=note
-            )
-            
-            logger.info(f"Queued moderation review task {task.id} for report {pk}")
-            
-            return Response({
-                "detail": "Review submitted successfully and is being processed.",
-                "task_id": task.id,
-                "status": "processing"
-            })
-            
-        except Exception as e:
-            logger.error(f"Error queuing moderation review: {str(e)}", exc_info=True)
-            return Response(
-                {"detail": "An error occurred while submitting the review."},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR
-            )
+        # Preserve the route for old clients without leaving a second writer.
+        return Response(
+            {"detail": "Report reviews moved to React Router."},
+            status=status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
 
     @action(detail=False, methods=["get"], url_path="task-status/(?P<task_id>[^/.]+)")
     def task_status(self, request, task_id=None):

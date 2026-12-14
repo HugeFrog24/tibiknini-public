@@ -266,12 +266,11 @@ class PermissionMatrixTests(TestCase):
         }).status_code, 403)
 
         with patch("moderation.tasks.process_moderation_review.delay") as task:
-            task.return_value.id = "review-task"
             for role, user, expected in (
                 ("anonymous", None, 401),
-                ("reader", self.reader, 403),
-                ("staff", self.staff, 200),
-                ("superuser", self.superuser, 200),
+                ("reader", self.reader, 405),
+                ("staff", self.staff, 405),
+                ("superuser", self.superuser, 405),
             ):
                 with self.subTest(action="review", role=role):
                     response = self.client_for(user).post(
@@ -279,7 +278,27 @@ class PermissionMatrixTests(TestCase):
                         {"verdict": "rejected"}, format="json",
                     )
                     self.assertEqual(response.status_code, expected)
-            self.assertEqual(task.call_count, 2)
+            task.assert_not_called()
+
+        from moderation.tasks import process_moderation_review
+        result = process_moderation_review.run(self.reader_report.id, self.staff.id, "upheld_hidden")
+        self.assertFalse(result["success"])
+        self.reader_report.refresh_from_db()
+        self.assertEqual(self.reader_report.verdict, "pending")
+
+        for model in ("contentreport", "reportreason", "userwarning", "moderationaction"):
+            with self.subTest(admin_model=model):
+                base = f"/admin/moderation/{model}/"
+                self.assertEqual(admin_client.get(base).status_code, 200)
+                self.assertEqual(admin_client.post(f"{base}add/", {}).status_code, 403)
+        self.assertEqual(admin_client.post(
+            f"/admin/moderation/contentreport/{self.reader_report.id}/change/",
+            {"verdict": "upheld_hidden", "_save": "Save"},
+        ).status_code, 403)
+        self.assertEqual(admin_client.post(
+            f"/admin/moderation/reportreason/{self.reason.id}/change/",
+            {"name": "Admin bypass", "_save": "Save"},
+        ).status_code, 403)
 
         for method in ("put", "patch", "delete"):
             for role, user, expected in (

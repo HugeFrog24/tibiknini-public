@@ -47,4 +47,14 @@ export async function ensureContentSchema(client: PoolClient) {
       attempts integer NOT NULL
     )
   `);
+  await client.query(`
+    CREATE TABLE IF NOT EXISTS content_moderation_review_receipt (
+      reviewer_id bigint NOT NULL REFERENCES users_customuser(id) ON DELETE CASCADE,
+      idempotency_key uuid NOT NULL,
+      request_hash text NOT NULL,
+      result jsonb NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY (reviewer_id, idempotency_key)
+    )
+  `);
 }

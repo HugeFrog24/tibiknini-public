@@ -8,6 +8,7 @@ export interface ContentReport {
   id: number;
   content_type: number;
   content_type_str: string;
+  target_kind: 'post' | 'comment' | 'user' | 'unknown';
   object_id: number;
   reason: ReportReason;
   description: string;
@@ -16,13 +17,13 @@ export interface ContentReport {
   reporter?: {
     id: number;
     username: string;
-  };
-  reviewed_at?: string;
+  } | null;
+  reviewed_at?: string | null;
   reviewed_by?: {
     id: number;
     username: string;
-  };
-  verdict: 'pending' | 'upheld_hidden' | 'upheld_warning' | 'upheld_banned' | 'rejected' | 'processing';
+  } | null;
+  verdict: string;
   verdict_note?: string;
   action_taken: boolean;
 }
@@ -30,8 +31,9 @@ export interface ContentReport {
 export interface ReportsResponse {
   results: ContentReport[];
   count: number;
-  next?: string;
-  previous?: string;
+  page_count: number;
+  next?: number | null;
+  previous?: number | null;
 }
 
 export const VERDICT_CHOICES = [

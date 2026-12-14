@@ -1,92 +1,13 @@
 import logging
 from celery import shared_task
-from django.contrib.auth import get_user_model
-from django.core.exceptions import ValidationError
-from django.db import transaction
-
-from .models import ContentReport
 
 logger = logging.getLogger(__name__)
-User = get_user_model()
 
 
 @shared_task(bind=True, max_retries=3)
 def process_moderation_review(self, report_id, reviewer_id, verdict, note=""):
-    """
-    Process a moderation review asynchronously with retry logic.
-    
-    Args:
-        report_id: ID of the ContentReport to review
-        reviewer_id: ID of the User performing the review
-        verdict: The verdict to apply ('upheld_hidden', 'upheld_warning', etc.)
-        note: Optional note from the reviewer
-    
-    Returns:
-        dict: Result of the moderation action
-    """
-    try:
-        with transaction.atomic():
-            # Get the report and reviewer
-            try:
-                report = ContentReport.objects.select_for_update().get(id=report_id)
-                reviewer = User.objects.get(id=reviewer_id)
-            except ContentReport.DoesNotExist:
-                logger.error(f"ContentReport {report_id} not found")
-                return {"success": False, "error": "Report not found"}
-            except User.DoesNotExist:
-                logger.error(f"User {reviewer_id} not found")
-                return {"success": False, "error": "Reviewer not found"}
-            
-            # Check if report is already reviewed
-            if report.verdict != 'pending':
-                logger.warning(f"Report {report_id} already reviewed with verdict: {report.verdict}")
-                return {"success": False, "error": "Report already reviewed"}
-            
-            # Take moderation action if needed (for upheld verdicts)
-            if verdict.startswith("upheld") and not report.action_taken:
-                action_map = {
-                    "upheld_hidden": "hide",
-                    "upheld_warning": "warning", 
-                    "upheld_banned": "ban"
-                }
-                
-                action_type = action_map.get(verdict)
-                if action_type:
-                    try:
-                        report.take_action(reviewer, action_type)
-                        logger.info(f"Successfully took action '{action_type}' for report {report_id}")
-                    except ValidationError as e:
-                        logger.error(f"Failed to take action for report {report_id}: {str(e)}")
-                        return {"success": False, "error": f"Failed to take moderation action: {str(e)}"}
-            
-            # Review the report
-            try:
-                report.review(reviewer=reviewer, verdict=verdict, note=note)
-                logger.info(f"Successfully reviewed report {report_id} with verdict '{verdict}'")
-                
-                return {
-                    "success": True,
-                    "report_id": report_id,
-                    "verdict": verdict,
-                    "action_taken": report.action_taken,
-                    "reviewed_at": report.reviewed_at.isoformat() if report.reviewed_at else None
-                }
-                
-            except ValidationError as e:
-                logger.error(f"Failed to review report {report_id}: {str(e)}")
-                return {"success": False, "error": f"Failed to review report: {str(e)}"}
-                
-    except Exception as exc:
-        logger.error(f"Unexpected error processing moderation review for report {report_id}: {str(exc)}", exc_info=True)
-        
-        # Retry with exponential backoff for transient errors
-        if self.request.retries < self.max_retries:
-            countdown = 60 * (2 ** self.request.retries)  # 60s, 120s, 240s
-            logger.info(f"Retrying moderation review for report {report_id} in {countdown} seconds (attempt {self.request.retries + 1})")
-            raise self.retry(exc=exc, countdown=countdown)
-        else:
-            logger.error(f"Max retries exceeded for moderation review of report {report_id}")
-            return {"success": False, "error": f"Max retries exceeded: {str(exc)}"}
+    # Keep the Celery task name registered for a restored Redis queue.
+    return {"success": False, "error": "Django moderation reviews retired"}
 
 
 @shared_task

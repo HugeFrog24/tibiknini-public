@@ -13,6 +13,9 @@ export default [
   route("content/posts/:postId/like", "routes/content.posts.$postId.like.ts"),
   route("content/report-reasons", "routes/content.report-reasons.ts"),
   route("content/reports", "routes/content.reports.ts"),
+  route("content/moderation/reports/:reportId/review", "routes/content.moderation.reports.$reportId.review.ts"),
+  route("content/moderation/reasons", "routes/content.moderation.reasons.ts"),
+  route("content/moderation/reasons/:reasonId", "routes/content.moderation.reasons.$reasonId.ts"),
   layout("routes/_app.tsx", [
     index("routes/_app._index.tsx"),
     ...prefix("blog", [index("routes/_app.blog._index.tsx")]),
@@ -30,6 +33,7 @@ export default [
     route("settings", "routes/_app.settings.tsx"),
     route("contact", "routes/_app.contact.tsx"),
     route("reports", "routes/_app.reports.tsx"),
+    route("reports/reasons", "routes/_app.reports.reasons.tsx"),
     route("login", "routes/_app.login.tsx"),
     route("setup", "routes/_app.setup.tsx"),
     route("setup/captcha-recovery", "routes/_app.setup.captcha-recovery.tsx"),
