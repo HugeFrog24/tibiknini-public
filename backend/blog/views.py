@@ -1,5 +1,7 @@
 from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404
+from django.db.models.expressions import RawSQL
+from uuid import UUID, uuid4
 from rest_framework import generics, mixins, status, viewsets
 from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
@@ -182,8 +184,14 @@ class BlogPostList(generics.ListCreateAPIView):
         if 'image' in serializer.validated_data:
             post_data['image'] = serializer.validated_data['image']
         
-        # Queue the async task
-        task = process_blog_post_creation.delay(request.user.id, post_data)
+        # A supplied key keeps HTTP retries and Celery redelivery on one post.
+        raw_key = request.headers.get('Idempotency-Key')
+        try:
+            key = str(UUID(raw_key)) if raw_key else str(uuid4())
+        except (ValueError, AttributeError):
+            return Response({'idempotency_key': 'Supply a UUID idempotency key'}, status=status.HTTP_400_BAD_REQUEST)
+
+        task = process_blog_post_creation.delay(request.user.id, post_data, key)
         
         return Response({
             'task_id': issue_task_receipt(task.id, request.user.id, "post-create"),
@@ -193,7 +201,9 @@ class BlogPostList(generics.ListCreateAPIView):
 
 
 class BlogPostRetrieveUpdateDestroy(generics.RetrieveUpdateDestroyAPIView):
-    queryset = BlogPost.objects.all()
+    # Capture the row version in the same read as the post. A delayed Celery
+    # task must not replace a newer direct write or delete that followed it.
+    queryset = BlogPost.objects.annotate(_row_version=RawSQL('"blog_blogpost".xmin::text', []))
     serializer_class = BlogPostSerializer
     lookup_field = "pk"
     permission_classes = [IsAuthenticatedOrReadOnly, IsVisibleOrAuthorOrStaff]
@@ -231,7 +241,7 @@ class BlogPostRetrieveUpdateDestroy(generics.RetrieveUpdateDestroyAPIView):
             post_data['tags'] = [tag.id for tag in serializer.validated_data['tags']]
         
         # Queue the async task
-        task = process_blog_post_update.delay(instance.id, request.user.id, post_data)
+        task = process_blog_post_update.delay(instance.id, request.user.id, post_data, instance._row_version)
         
         return Response({
             'task_id': issue_task_receipt(task.id, request.user.id, "post-update", instance.id),
@@ -259,7 +269,7 @@ class BlogPostRetrieveUpdateDestroy(generics.RetrieveUpdateDestroyAPIView):
             }, status=status.HTTP_403_FORBIDDEN)
         
         # Queue the async task
-        task = process_blog_post_deletion.delay(instance.id, request.user.id)
+        task = process_blog_post_deletion.delay(instance.id, request.user.id, instance._row_version)
         
         return Response({
             'task_id': issue_task_receipt(task.id, request.user.id, "post-delete", instance.id),

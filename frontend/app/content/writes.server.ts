@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { PoolClient } from "pg";
 import { requireCurrentAccount } from "../auth/account.server";
 import { getReadyAuth } from "../auth/auth.server";
@@ -100,27 +101,54 @@ async function currentWriter(client: PoolClient, id: number) {
 export async function createPost(request: Request, raw: Record<string, unknown>) {
   const account = await requireCurrentAccount(request);
   const input = normalizedPost(raw, true);
+  const key = request.headers.get("idempotency-key")?.trim().toLowerCase() || "";
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(key)) {
+    throw new PostInputError({ idempotency_key: "Supply a UUID idempotency key" });
+  }
+  const draft = input.is_draft ?? true;
+  const accent = input.accent_color ?? "#FFFFFF";
+  const requestHash = createHash("sha256").update(JSON.stringify({
+    title: input.title, content: input.content, is_draft: draft, accent_color: accent,
+  })).digest("hex");
   const result = await transaction(async (client) => {
     const writer = await currentWriter(client, account.id);
+    // Same-key requests serialize even when they reach different frontend workers.
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))", [writer.id, key]);
+    const saved = await client.query<{ request_hash: string; result: {
+      success: boolean; post_id: number; title: string; is_draft: boolean;
+      hidden: boolean; created_at: string;
+    } }>(`SELECT request_hash, result FROM content_post_create_receipt
+        WHERE requester_id = $1 AND idempotency_key = $2`, [writer.id, key]);
+    if (saved.rows[0]) {
+      if (saved.rows[0].request_hash !== requestHash) {
+        throw new PostInputError({ idempotency_key: "Key already used for a different post" }, 409);
+      }
+      return { publicResult: saved.rows[0].result, notice: null };
+    }
     const inserted = await client.query<{ id: string; pub_date: Date }>(`
       INSERT INTO blog_blogpost
         (author_id, title, content, pub_date, image, is_draft, hidden, accent_color)
       VALUES ($1, $2, $3, now(), '', $4, false, $5) RETURNING id, pub_date
-    `, [writer.id, input.title, input.content, input.is_draft ?? true, input.accent_color ?? "#FFFFFF"]);
+    `, [writer.id, input.title, input.content, draft, accent]);
     const id = dbId(inserted.rows[0].id);
-    const moderation = input.is_draft === false
+    const moderation = !draft
       ? await analyzePublishedPost(client, { id, title: input.title!, content: input.content! }) : null;
-    return {
-      success: true, post_id: id, title: input.title!, is_draft: input.is_draft ?? true,
+    const publicResult = {
+      success: true, post_id: id, title: input.title!, is_draft: draft,
       hidden: moderation?.auto_hide || false,
       created_at: inserted.rows[0].pub_date.toISOString(),
+    };
+    await client.query(`INSERT INTO content_post_create_receipt
+        (requester_id, idempotency_key, request_hash, result) VALUES ($1, $2, $3, $4::jsonb)`,
+    [writer.id, key, requestHash, JSON.stringify(publicResult)]);
+    return {
+      publicResult,
       notice: moderation?.auto_hide ? { email: writer.email, title: input.title!, moderation } : null,
     };
   });
   if (result.notice) void sendAutoHideNotice(result.notice).catch((error) =>
     console.error("Post moderation notice failed:", error));
-  const { notice: _notice, ...publicResult } = result;
-  return publicResult;
+  return result.publicResult;
 }
 
 export async function updatePost(request: Request, rawId: string, raw: Record<string, unknown>, partial: boolean) {

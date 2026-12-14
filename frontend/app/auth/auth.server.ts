@@ -6,6 +6,7 @@ import { getMigrations } from "better-auth/db/migration";
 import { username } from "better-auth/plugins";
 import { parse } from "dotenv";
 import nodemailer from "nodemailer";
+import { ensureContentSchema } from "../content/schema.server";
 import { Pool } from "pg";
 import { hashCompatiblePassword, verifyCompatiblePassword } from "./password.server";
 
@@ -150,6 +151,7 @@ export async function getReadyAuth() {
         attempts integer NOT NULL
       )
     `);
+      await ensureContentSchema(client);
       await client.query("COMMIT");
     } catch (error) {
       await client.query("ROLLBACK");

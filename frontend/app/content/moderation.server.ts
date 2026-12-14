@@ -88,6 +88,9 @@ export async function analyzePublishedPost(client: PoolClient, post: {
     SELECT id FROM django_content_type WHERE app_label = 'blog' AND model = 'blogpost' LIMIT 1
   `);
   if (!types.rowCount) throw new Error("Blog post content type is missing");
+  // Rule edits take ROW EXCLUSIVE locks. Hold a conflicting SHARE lock through
+  // commit so every published version uses either the old or the new rule set.
+  await client.query("LOCK TABLE moderation_badword IN SHARE MODE");
   const rules = await client.query<BadWord>(`
     SELECT word, severity, is_regex, description FROM moderation_badword WHERE is_active = true
   `);

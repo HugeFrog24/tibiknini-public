@@ -1,7 +1,7 @@
 // Run against an explicitly marked disposable stack: node scripts/e2e_auth_matrix.mjs
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -64,6 +64,13 @@ async function request(jar, path, { method = "GET", body, csrf = false, origin =
   let json;
   try { json = JSON.parse(text); } catch { /* HTML and redirect responses are expected. */ }
   return { status: response.status, headers: response.headers, text, json };
+}
+
+function postCreate(jar, body, options = {}) {
+  return request(jar, "/content/posts", {
+    ...options, method: "POST", body,
+    headers: { "Idempotency-Key": randomUUID(), ...options.headers },
+  });
 }
 
 function status(label, response, expected) {
@@ -231,21 +238,17 @@ try {
   console.log("PASS: React Router post reads, pagination, likes, and visibility");
 
   const postBody = { title: `New route post ${tag}`, content: "Disposable content", is_draft: true };
-  status("anonymous post creation", await request(anonymous, "/content/posts", {
+  status("anonymous post creation", await postCreate(anonymous, postBody), 401);
+  status("cross-origin post creation", await postCreate(jars.author, postBody,
+    { origin: "https://attacker.invalid" }), 403);
+  status("missing create key", await request(jars.author, "/content/posts", {
     method: "POST", body: postBody,
-  }), 401);
-  status("cross-origin post creation", await request(jars.author, "/content/posts", {
-    method: "POST", body: postBody, origin: "https://attacker.invalid",
-  }), 403);
-  status("blank post rejected", await request(jars.author, "/content/posts", {
-    method: "POST", body: { ...postBody, title: "   " },
   }), 400);
-  status("overlong title rejected", await request(jars.author, "/content/posts", {
-    method: "POST", body: { ...postBody, title: "X".repeat(201) },
-  }), 400);
-  const createdPost = await request(jars.author, "/content/posts", {
-    method: "POST", body: postBody,
-  });
+  status("blank post rejected", await postCreate(jars.author,
+    { ...postBody, title: "   " }), 400);
+  status("overlong title rejected", await postCreate(jars.author,
+    { ...postBody, title: "X".repeat(201) }), 400);
+  const createdPost = await postCreate(jars.author, postBody);
   status("synchronous draft creation", createdPost, 201);
   assert.equal(createdPost.json.status, "completed");
   const createdId = createdPost.json.result.post_id;
@@ -269,10 +272,8 @@ try {
   assert.equal(publishedWrite.json.result.hidden, false);
   status("published when response returns", await request(anonymous, `/content/posts/${createdId}`), 200);
   assert.equal(fixture("analysis", { post_id: createdId }).exists, true);
-  const flagged = await request(jars.author, "/content/posts", {
-    method: "POST", body: {
+  const flagged = await postCreate(jars.author, {
       title: `Flagged ${tag}`, content: `This contains ${criticalWord} today.`, is_draft: false,
-    },
   });
   status("flagged post creation", flagged, 201);
   const flaggedId = flagged.json.result.post_id;
@@ -310,9 +311,8 @@ try {
   fixture("activate_python_regex", { tag });
   const countBeforeBlocked = (await request(anonymous,
     `/content/posts?author=${users.author.username}`)).json.count;
-  status("unsupported active regex fails closed", await request(jars.author, "/content/posts", {
-    method: "POST", body: { ...postBody, title: `Blocked ${tag}`, is_draft: false },
-  }), 503);
+  status("unsupported active regex fails closed", await postCreate(jars.author,
+    { ...postBody, title: `Blocked ${tag}`, is_draft: false }), 503);
   assert.equal((await request(anonymous,
     `/content/posts?author=${users.author.username}`)).json.count, countBeforeBlocked);
   fixture("deactivate_python_regex", { tag });

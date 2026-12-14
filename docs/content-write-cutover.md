@@ -6,7 +6,8 @@ The web editor now writes posts through React Router resource actions at
 single PostgreSQL client for each transaction. The old Django post write and
 Celery task-status endpoints remain available for other clients, but the web
 editor no longer calls them. No content schema migration is required for the
-archived SQL backup.
+archived SQL backup; the Better Auth initializer adds a small post-create
+receipt table after restore.
 
 `POST`, `PUT`/`PATCH`, and `DELETE` return `{status: "completed", result: ...}`
 only after the transaction commits. The editor navigates from that result; it
@@ -19,17 +20,30 @@ the write reports completion. An auto-hide notice is sent using the SMTP
 settings entered in the web setup wizard, when configured. Delivery failure
 is logged without reversing a completed post write.
 
-The endpoint checks same-origin requests, validates title, content, draft
+New direct `POST` requests require a UUID `Idempotency-Key`. The editor keeps
+one key through a pending create or failed retry, then generates a fresh key
+after success. A replay with the same body returns the original post result;
+reusing a key for different content returns 409. The receipt and post commit
+together. The endpoint checks same-origin requests, validates title, content, draft
 state, and accent color on the server, and checks current author/staff rights
 inside the transaction. It rejects image, tag, author, and hidden fields; the
 current editor does not submit these fields. The Django endpoints still handle
 older clients that use their asynchronous contracts.
 
 Before enabling a Celery worker against a restored database and Redis bind
-mount, inspect queued legacy post tasks. A task submitted through an older
-client can otherwise finish after a new direct write. The web editor's new
-actions do not enqueue post tasks; comments and other Django operations still
-need their existing worker until those flows are migrated.
+mount, inspect queued legacy post tasks. Pre-cutover post create, update, and
+delete tasks now fail closed: old create tasks lack an idempotency key and old
+update/delete tasks lack the post row version. Newly queued legacy creates use
+the same receipt table, while queued updates and deletes check the row version
+again under lock before applying changes. The web editor's actions do not
+enqueue post tasks; comments and other Django operations still need their
+existing worker until those flows are migrated.
+
+Published direct writes hold a PostgreSQL SHARE table lock on active moderation
+rules through commit. Concurrent rule changes therefore finish before or after
+publication, and the post is analyzed against the corresponding rule set.
+See [the post write race audit](post-write-race-audit.md) for the reproduced
+interleavings and repeatable test.
 
 The restored 2024 HTTPS clone was exercised with no Celery worker running.
 The matrix covered anonymous and cross-origin rejection, invalid fields,
