@@ -8,6 +8,7 @@ User = get_user_model()
 
 class NotificationActorSerializer(serializers.ModelSerializer):
     """Serializer for the actor (user who triggered the notification)"""
+    image = serializers.ImageField(source='profile.image', read_only=True)
     
     class Meta:
         model = User

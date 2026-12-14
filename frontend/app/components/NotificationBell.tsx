@@ -28,6 +28,7 @@ const NotificationBell: React.FC = () => {
     notifications,
     unreadCount,
     isLoading,
+    error,
     fetchNotifications,
     markAsRead,
     markAllAsRead,
@@ -36,16 +37,11 @@ const NotificationBell: React.FC = () => {
   } = useNotifications();
 
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
-  const [hasLoadedNotifications, setHasLoadedNotifications] = useState(false);
 
   const handleClick = (event: React.MouseEvent<HTMLElement>) => {
     setAnchorEl(event.currentTarget);
     
-    // Load notifications when menu opens
-    if (!hasLoadedNotifications) {
-      fetchNotifications(false, 10);
-      setHasLoadedNotifications(true);
-    }
+    fetchNotifications(false, 10);
   };
 
   const handleClose = () => {
@@ -167,6 +163,7 @@ const NotificationBell: React.FC = () => {
         </Box>
 
         {/* Loading state */}
+        {error && <Box sx={{ px: 2, py: 1 }}><Typography color="error" variant="body2">{error}</Typography></Box>}
         {isLoading && (
           <Box sx={{ display: 'flex', justifyContent: 'center', p: 3 }}>
             <CircularProgress size={24} />
@@ -268,7 +265,7 @@ const NotificationBell: React.FC = () => {
               {index < notifications.length - 1 && <Divider />}
             </React.Fragment>
           ))
-        ) : !isLoading ? (
+        ) : !isLoading && !error ? (
           <Box sx={{ p: 3, textAlign: 'center' }}>
             <Typography variant="body2" color="text.secondary">
               No notifications yet

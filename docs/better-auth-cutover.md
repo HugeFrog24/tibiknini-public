@@ -123,8 +123,10 @@ actions, and Django's former post-write URLs are read-only; see
 `docs/comment-read-cutover.md` and `docs/comment-write-cutover.md`. Report
 submissions and reason loading have moved too; see
 `docs/report-submission-cutover.md`. Staff queue, review, and reason management
-are also on React Router; see `docs/staff-moderation-cutover.md`. Remaining
-unification work includes other moderation and Django routes and
+are also on React Router; see `docs/staff-moderation-cutover.md`. The
+notification inbox and preferences have moved too; see
+`docs/notification-inbox-cutover.md`. Remaining unification work includes
+notification producers, profiles and follows, other Django routes, and
 administration before retiring the bridge.
 
 Current upstream references: [React Router integration](https://better-auth.com/docs/integrations/react-router),

@@ -331,35 +331,5 @@ def mark_notifications_as_read(
     user_id: int,
     notification_ids: list[int] | None = None
 ) -> dict[str, Any]:
-    """
-    Mark notifications as read for a user.
-    
-    Args:
-        user_id: ID of the user
-        notification_ids: List of specific notification IDs to mark as read (optional)
-        
-    Returns:
-        Dictionary with success status and count
-    """
-    try:
-        queryset = Notification.objects.filter(recipient_id=user_id, is_read=False)
-        
-        if notification_ids is not None:
-            queryset = queryset.filter(id__in=notification_ids)
-        
-        updated_count = queryset.update(
-            is_read=True,
-            read_at=timezone.now()
-        )
-        
-        logger.info(f"Marked {updated_count} notifications as read for user {user_id}")
-        
-        return {
-            "success": True,
-            "updated_count": updated_count,
-            "user_id": user_id
-        }
-        
-    except Exception as e:
-        logger.error(f"Error marking notifications as read: {e}")
-        return {"success": False, "error": str(e)}
+    # Keep the task name registered to consume old Redis messages safely.
+    return {"success": False, "error": "Django notification inbox writes retired"}

@@ -1,13 +1,22 @@
 from django.contrib import admin
 from django.utils.html import format_html
 from django.urls import reverse
-from django.utils.safestring import mark_safe
 
 from .models import Notification, NotificationPreference
 
 
 @admin.register(Notification)
 class NotificationAdmin(admin.ModelAdmin):
+    actions = None
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
     list_display = [
         'title', 
         'recipient_link', 
@@ -82,31 +91,18 @@ class NotificationAdmin(admin.ModelAdmin):
         return '-'
     content_object_link.short_description = 'Related Object'
     
-    actions = ['mark_as_read', 'mark_as_unread', 'resend_email']
-    
-    def mark_as_read(self, request, queryset):
-        updated = queryset.filter(is_read=False).update(is_read=True)
-        self.message_user(request, f'{updated} notifications marked as read.')
-    mark_as_read.short_description = 'Mark selected notifications as read'
-    
-    def mark_as_unread(self, request, queryset):
-        updated = queryset.filter(is_read=True).update(is_read=False, read_at=None)
-        self.message_user(request, f'{updated} notifications marked as unread.')
-    mark_as_unread.short_description = 'Mark selected notifications as unread'
-    
-    def resend_email(self, request, queryset):
-        from .tasks import send_notification_email
-        count = 0
-        for notification in queryset:
-            if notification.recipient.email:
-                send_notification_email.delay(notification.id)
-                count += 1
-        self.message_user(request, f'Email resend queued for {count} notifications.')
-    resend_email.short_description = 'Resend email for selected notifications'
-
-
 @admin.register(NotificationPreference)
 class NotificationPreferenceAdmin(admin.ModelAdmin):
+    actions = None
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
     list_display = [
         'user_link',
         'email_comments',
