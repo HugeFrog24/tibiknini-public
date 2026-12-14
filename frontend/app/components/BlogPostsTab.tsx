@@ -1,7 +1,6 @@
 import React, {useCallback, useEffect, useState} from "react";
 import { Typography, Box, Alert } from '@mui/material';
 import BlogPostCard, { BlogPost } from "../components/BlogPostCard";
-import api from '../utils/api';
 
 interface BlogPostsTabProps {
     username: string;
@@ -16,10 +15,12 @@ const BlogPostsTab: React.FC<BlogPostsTabProps> = ({username}) => {
         async (retryAttempt: number) => {
             setIsLoading(true);
             setHasError(false);
-            const url = `/blog/posts/author/${username}/`;
+            const url = `/content/posts?author=${encodeURIComponent(username)}`;
             try {
-                const response = await api.get(url);
-                setBlogPosts(response.data.results);
+                const response = await fetch(url, { credentials: 'same-origin' });
+                if (!response.ok) throw new Error(`Failed to load posts (${response.status})`);
+                const data = await response.json();
+                setBlogPosts(data.results);
                 setIsLoading(false);
             } catch (error) {
                 console.error("Error fetching blog posts:", error);

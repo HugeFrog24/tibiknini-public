@@ -19,7 +19,7 @@ interface BlogPost {
     author: {
         id: number;
         username: string;
-        image: string;
+        image: string | null;
         is_staff: boolean;
         bio: string;
     };
@@ -54,8 +54,9 @@ interface TaskStatusResponse {
 
 export const useBlogPost = () => {
     const fetchBlogPost = async (id: string | number): Promise<BlogPost> => {
-        const response = await api.get(`/blog/posts/id/${id}/`);
-        return response.data;
+        const response = await fetch(`/content/posts/${id}`, { credentials: 'same-origin' });
+        if (!response.ok) throw new Error(`Failed to load post (${response.status})`);
+        return response.json();
     };
 
     const createBlogPost = async (post: BlogPostInput): Promise<TaskResponse> => {

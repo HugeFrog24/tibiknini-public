@@ -22,7 +22,7 @@ export const meta: MetaFunction<typeof loader, { 'routes/_app': LoaderData }> = 
 export async function loader({ request }: LoaderFunctionArgs) {
   const url = new URL(request.url);
   const page = url.searchParams.get("page") || "1";
-  const posts = await fetchPublicBlogPosts(parseInt(page));
+  const posts = await fetchPublicBlogPosts(Number(page), request);
   return posts;
 }
 

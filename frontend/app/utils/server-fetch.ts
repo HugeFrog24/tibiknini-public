@@ -1,4 +1,5 @@
 import { getApiUrl } from "../env.server";
+import { getPostById, listPublishedPosts } from "../content/posts.server";
 
 async function fetchFromApi(path: string, options: RequestInit = {}) {
   const apiUrl = getApiUrl();
@@ -43,19 +44,12 @@ export async function fetchPublicProfile(username: string) {
   return fetchFromApi(`/users/${username}/`);
 }
 
-export async function fetchPublicBlogPosts(page?: number) {
-  const query = page ? `?page=${page}` : '';
-  return fetchFromApi(`/blog/posts/${query}`);
+export async function fetchPublicBlogPosts(page?: number, request?: Request) {
+  return listPublishedPosts(page, undefined, request);
 }
 
 export async function fetchPublicBlogPost(postId: string, request?: Request) {
-  const options: RequestInit = {};
-  if (request) {
-    options.headers = {
-      Cookie: request.headers.get('Cookie') || '',
-    };
-  }
-  return fetchFromApi(`/blog/posts/id/${postId}/`, options);
+  return getPostById(postId, request);
 }
 
 export async function fetchPublicComments(postId: string) {

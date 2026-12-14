@@ -197,10 +197,10 @@ export const meta: MetaFunction<typeof loader, { 'routes/_app': LoaderData }> = 
   
   return [
     { title },
-    { name: "description", content: post.description || post.title },
+    { name: "description", content: post.summary || post.title },
     // OpenGraph tags
     { property: "og:title", content: title },
-    { property: "og:description", content: post.description || post.title },
+    { property: "og:description", content: post.summary || post.title },
     { property: "og:type", content: "article" },
     { property: "og:site_name", content: siteName },
     { property: "article:published_time", content: post.pub_date },
@@ -209,7 +209,7 @@ export const meta: MetaFunction<typeof loader, { 'routes/_app': LoaderData }> = 
     // Twitter Card tags
     { name: "twitter:card", content: "summary" },
     { name: "twitter:title", content: title },
-    { name: "twitter:description", content: post.description || post.title },
+    { name: "twitter:description", content: post.summary || post.title },
     { name: "twitter:site", content: `@${siteName.replace(/\s+/g, '')}` }
   ];
 };

@@ -49,7 +49,7 @@ export interface BlogPost {
     content: string;
     author: Author;
     pub_date: string;
-    tags: string[];
+    tags: { name: string; color: string }[];
     likes_count: number;
     is_liked: boolean;
     description?: string;
@@ -277,8 +277,8 @@ export default function BlogPostDetail({ post, comments = [], reportReasons = []
                     <Box sx={{ mb: 3 }}>
                         {post.tags.map((tag) => (
                             <Chip
-                                key={tag}
-                                label={tag}
+                                key={tag.name}
+                                label={tag.name}
                                 size="small"
                                 sx={{ 
                                     mr: 1, 

@@ -167,7 +167,8 @@ async function resetToken(email) {
 
 let created = false;
 try {
-  const { post_id: postId, reason_id: reasonId } = fixture("create", { tag, users: Object.values(users) });
+  const { post_id: postId, draft_id: draftId, hidden_id: hiddenId, reason_id: reasonId } =
+    fixture("create", { tag, users: Object.values(users) });
   created = true;
   const anonymous = new CookieJar();
   status("anonymous profile", await request(anonymous, "/api/users/me/"), 401);
@@ -194,6 +195,39 @@ try {
   status("reader reports data", await request(jars.reader, "/reports.data"), 403);
   await socketRejected(jars.author, "http://attacker.invalid");
   console.log("PASS: real-session page and API read matrix");
+
+  const published = await request(anonymous, `/content/posts?author=${users.author.username}`);
+  status("published author posts", published, 200);
+  assert.equal(published.json.count, 11);
+  assert.equal(published.json.page_count, 2);
+  assert.equal(published.json.results.length, 10);
+  assert.ok(published.json.results.every((post) => !post.is_draft && post.id !== hiddenId));
+  const secondPage = await request(anonymous, `/content/posts?author=${users.author.username}&page=2`);
+  status("published author posts page two", secondPage, 200);
+  assert.equal(secondPage.json.results.length, 1);
+  assert.equal(secondPage.json.results[0].id, postId);
+  status("missing author", await request(anonymous, "/content/posts?author=missing-e2e-author"), 404);
+  status("out-of-range page", await request(anonymous,
+    `/content/posts?author=${users.author.username}&page=3`), 404);
+  const anonymousPost = await request(anonymous, `/content/posts/${postId}`);
+  status("public post resource", anonymousPost, 200);
+  assert.equal(anonymousPost.json.id, postId);
+  assert.equal(typeof anonymousPost.json.author.id, "number");
+  assert.equal(anonymousPost.json.is_liked, false);
+  const readerPost = await request(jars.reader, `/content/posts/${postId}`);
+  status("liked post resource", readerPost, 200);
+  assert.equal(readerPost.json.is_liked, true);
+  for (const id of [draftId, hiddenId]) {
+    status("anonymous private post", await request(anonymous, `/content/posts/${id}`), 401);
+    status("reader private post", await request(jars.reader, `/content/posts/${id}`), 403);
+    for (const role of ["author", "staff", "superuser"]) {
+      status(`${role} private post`, await request(jars[role], `/content/posts/${id}`), 200);
+    }
+  }
+  status("published blog page", await request(anonymous, "/blog"), 200);
+  status("published post page", await request(anonymous,
+    `/blog/posts/${postId}/e2e-permission-post-${tag}`), 200);
+  console.log("PASS: React Router post reads, pagination, likes, and visibility");
 
   const noCsrf = await request(jars.author, "/api/blog/posts/", {
     method: "POST", body: { title: `CSRF probe ${tag}`, content: "Body", is_draft: true },
@@ -238,9 +272,11 @@ try {
 
   fixture("set_staff", { username: users.reader.username, value: true });
   status("promoted reader reports", await request(jars.reader, "/reports"), 200);
+  status("promoted reader private post", await request(jars.reader, `/content/posts/${draftId}`), 200);
   assert.equal((await request(jars.reader, "/api/users/me/")).json.is_staff, true);
   fixture("set_staff", { username: users.reader.username, value: false });
   status("demoted reader reports", await request(jars.reader, "/reports"), 403);
+  status("demoted reader private post", await request(jars.reader, `/content/posts/${draftId}`), 403);
   assert.equal((await request(jars.reader, "/api/users/me/")).json.is_staff, false);
   console.log("PASS: staff changes take effect on existing sessions");
 
@@ -250,6 +286,7 @@ try {
   assert.equal(fixture("snapshot", { username: users.author.username }).session_count, 0);
   status("deactivated HTTP profile", await request(jars.author, "/api/users/me/"), 401);
   status("deactivated page", await request(jars.author, "/settings"), 302);
+  status("deactivated private post", await request(jars.author, `/content/posts/${draftId}`), 401);
   await socket(jars.author, 4001);
   assert.equal(await heldSocketClosed, 4001, "an already-open socket must close after deactivation");
   status("deactivated sign-in", await authRequest(new CookieJar(), "/api/better-auth/sign-in/username", {

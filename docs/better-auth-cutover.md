@@ -114,9 +114,11 @@ A rollback to old Django login must first force resets or migrate the new
 credentials; otherwise those users cannot sign in. Do not treat a Git revert
 alone as an auth rollback.
 Registration requests now enter through React Router, while Django still
-owns the content identity and deletion rules. The remaining unification work
-is moving content routes and administration out of Django, then retiring the
-bridge.
+owns the content identity and deletion rules. Public and protected post reads
+now use React Router server routes against the replayed blog tables; see
+`docs/content-read-cutover.md`. The remaining unification work is moving post
+writes, other content routes, and administration out of Django, then retiring
+the bridge.
 
 Current upstream references: [React Router integration](https://better-auth.com/docs/integrations/react-router),
 [username plugin](https://better-auth.com/docs/plugins/username),

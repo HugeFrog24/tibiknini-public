@@ -6,6 +6,8 @@ export default [
   route("account/register", "routes/account.register.ts"),
   route("account/me", "routes/account.me.ts"),
   route("account/me/image", "routes/account.image.ts"),
+  route("content/posts", "routes/content.posts.ts"),
+  route("content/posts/:postId", "routes/content.posts.$postId.ts"),
   layout("routes/_app.tsx", [
     index("routes/_app._index.tsx"),
     ...prefix("blog", [index("routes/_app.blog._index.tsx")]),

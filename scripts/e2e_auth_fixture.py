@@ -4,12 +4,13 @@ import json
 import os
 import sys
 from pathlib import Path
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.conf import settings
 from django.db import connection, transaction
 
-from blog.models import BlogPost
+from blog.models import BlogPost, Like
 from moderation.models import ContentReport, ReportReason
 
 
@@ -29,7 +30,7 @@ if not (dev_stack or release_clone):
     raise RuntimeError("Live auth fixtures require an explicitly marked disposable database")
 
 if action == "create":
-    with transaction.atomic():
+    with patch("users.signals.send_scheduled_email.delay"), transaction.atomic():
         users = {}
         for spec in data["users"]:
             if spec["role"] == "superuser":
@@ -46,8 +47,25 @@ if action == "create":
             author=users["author"], title=f"E2E permission post {data['tag']}",
             content="Disposable public post", is_draft=False,
         )
+        for index in range(10):
+            BlogPost.objects.create(
+                author=users["author"], title=f"E2E public post {index} {data['tag']}",
+                content="Disposable pagination post", is_draft=False,
+            )
+        draft = BlogPost.objects.create(
+            author=users["author"], title=f"E2E draft {data['tag']}",
+            content="Private draft", is_draft=True,
+        )
+        hidden = BlogPost.objects.create(
+            author=users["author"], title=f"E2E hidden {data['tag']}",
+            content="Hidden post", is_draft=False, hidden=True,
+        )
+        Like.objects.create(user=users["reader"], post=post)
         reason = ReportReason.objects.create(name=f"E2E reason {data['tag']}")
-    print("E2E_JSON=" + json.dumps({"post_id": post.id, "reason_id": reason.id}))
+    print("E2E_JSON=" + json.dumps({
+        "post_id": post.id, "draft_id": draft.id, "hidden_id": hidden.id,
+        "reason_id": reason.id,
+    }))
 
 elif action == "set_staff":
     user = User.objects.get(username=data["username"])

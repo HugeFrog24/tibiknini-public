@@ -164,13 +164,19 @@ export async function requireCurrentAccount(request: Request) {
   const session = await auth.api.getSession({ headers });
   if (!session?.user?.id) throw new Response("Unauthorized", { status: 401 });
   const { rows } = await pool.query(`
-    SELECT u.id, u.uuid, u.username, u.is_active
+    SELECT u.id, u.uuid, u.username, u.is_active, u.is_staff, u.is_superuser
     FROM users_customuser u
     JOIN auth_legacy_user_map m ON m.legacy_user_id = u.id AND m.auth_user_id = $1
     WHERE u.uuid::text = $1
   `, [session.user.id]);
   if (!rows[0]?.is_active) throw new Response("Unauthorized", { status: 401 });
-  return rows[0] as { id: number; uuid: string; username: string; is_active: boolean };
+  const account = rows[0] as {
+    id: number; uuid: string; username: string; is_active: boolean;
+    is_staff: boolean; is_superuser: boolean;
+  };
+  account.id = Number(account.id);
+  if (!Number.isSafeInteger(account.id)) throw new Response("Invalid account ID", { status: 500 });
+  return account;
 }
 
 async function transaction<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
