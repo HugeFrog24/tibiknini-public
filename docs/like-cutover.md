@@ -17,8 +17,9 @@ repeated likes safe; repeated unlikes delete zero rows and still succeed.
 The archived `blog_like` table is reused without a schema migration. The old
 Django like URL is removed and Django admin displays likes without add,
 change, delete, or bulk actions. Existing post read routes still report the
-stored count and viewer state. Comments and other Django operations remain on
-their existing paths.
+stored count and viewer state. Comment reads and writes have since moved to
+React Router; see `docs/comment-read-cutover.md` and
+`docs/comment-write-cutover.md`.
 
 Direct post deletion now removes dependent likes, comments, and post-tag links
 before deleting the post. Django's `on_delete=CASCADE` was applied by the ORM;

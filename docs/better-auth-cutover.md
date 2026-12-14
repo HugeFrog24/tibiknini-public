@@ -57,12 +57,12 @@ password reset/change endpoints return 410 after cutover. The production proxy
 no longer exposes Django admin. Account deletion removes both user records and
 the Better Auth sessions and credential account.
 
-Blog and comment mutation responses return a signed, one-day task receipt in
-`task_id`. Treat it as opaque when polling. Status routes check the requester,
-task kind, and post ID before reading Celery's result; staff can inspect a
-known receipt. Raw Celery IDs issued before this change cannot be polled after
-deployment, although their queued work still runs. Let in-flight jobs finish
-before deploying if their status must remain visible.
+The legacy blog and comment task-status routes still accept previously issued
+signed, one-day receipts. New blog and comment writes use React Router actions
+and return committed results directly. Raw Celery IDs issued before the auth
+cutover cannot be polled. Inspect queued jobs before restarting workers on a
+restored Redis bind mount; retired blog and comment write tasks remain
+registered but cannot mutate content.
 
 ## Live permission matrix
 
@@ -119,9 +119,10 @@ now use React Router server routes against the replayed blog tables; see
 `docs/content-read-cutover.md`. Post writes also use React Router server
 actions, and Django's former post-write URLs are read-only; see
 `docs/content-write-cutover.md`. Likes also use React Router actions; see
-`docs/like-cutover.md`. The remaining unification work is moving
-comments, other content routes, and administration out of Django, then
-retiring the bridge.
+`docs/like-cutover.md`. Comment reads and writes also use React Router; see
+`docs/comment-read-cutover.md` and `docs/comment-write-cutover.md`. The remaining
+unification work includes reporting, moderation, other Django routes, and
+administration before retiring the bridge.
 
 Current upstream references: [React Router integration](https://better-auth.com/docs/integrations/react-router),
 [username plugin](https://better-auth.com/docs/plugins/username),

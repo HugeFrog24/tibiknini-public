@@ -11,6 +11,8 @@ from blog.models import BlogPost, Comment, Like
 from blog.task_receipts import issue_task_receipt, resolve_task_receipt
 from core.models import SiteInfo
 from moderation.models import ContentReport, ReportReason
+from notifications.models import Notification
+from notifications.tasks import create_comment_notification, create_notification
 
 
 COMPLETE_SETUP = {
@@ -198,21 +200,16 @@ class PermissionMatrixTests(TestCase):
                 with self.subTest(post=post.title, role=role, action="list comments"):
                     response = self.client_for(user).get(path)
                     self.assertEqual(response.status_code, expected)
-            with patch("blog.views.process_comment_creation.delay") as create_task:
-                create_task.return_value.id = "comment-task"
-                for role, user, expected in (
-                    ("anonymous", None, 401),
-                    ("reader", self.reader, 403),
-                    ("author", self.author, 202),
-                    ("staff", self.staff, 202),
-                    ("superuser", self.superuser, 202),
-                ):
-                    with self.subTest(post=post.title, role=role, action="create comment"):
-                        response = self.client_for(user).post(
-                            path, {"content": "New comment"}, format="json"
-                        )
-                        self.assertEqual(response.status_code, expected)
-                self.assertEqual(create_task.call_count, 3)
+            for role, user in (
+                ("anonymous", None), ("reader", self.reader),
+                ("author", self.author), ("staff", self.staff),
+                ("superuser", self.superuser),
+            ):
+                with self.subTest(post=post.title, role=role, action="retired create"):
+                    response = self.client_for(user).post(
+                        path, {"content": "New comment"}, format="json"
+                    )
+                    self.assertEqual(response.status_code, 405)
 
     def test_retired_django_like_endpoint_and_admin(self):
         like = Like.objects.create(user=self.reader, post=self.post)
@@ -363,20 +360,49 @@ class PermissionMatrixTests(TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.data["result"]["post_id"], post_id)
 
-    def test_comment_mutations_return_scoped_task_receipts(self):
+    def test_django_comment_write_methods_are_retired(self):
         comment_path = f"/api/blog/posts/id/{self.post.id}/comments/"
         cases = (
-            ("blog.views.process_comment_creation.delay", "post", comment_path, {"content": "New"}, "comment", self.post.id),
-            ("blog.views.process_comment_update.delay", "put", f"{comment_path}{self.comment.id}/", {"content": "Edited"}, "comment", self.post.id),
-            ("blog.views.process_comment_deletion.delay", "delete", f"{comment_path}{self.comment.id}/", None, "comment", self.post.id),
+            ("post", comment_path, {"content": "New"}),
+            ("put", f"{comment_path}{self.comment.id}/", {"content": "Edited"}),
+            ("patch", f"{comment_path}{self.comment.id}/", {"content": "Edited"}),
+            ("delete", f"{comment_path}{self.comment.id}/", None),
         )
-        for task_path, method, path, body, kind, post_id in cases:
-            with self.subTest(method=method, path=path), patch(task_path) as task:
-                task.return_value.id = f"{method}-{kind}-celery-id"
+        for method, path, body in cases:
+            with self.subTest(method=method, path=path):
                 client = self.client_for(self.author)
                 response = getattr(client, method)(path, body, format="json") if body is not None else client.delete(path)
-                self.assertEqual(response.status_code, 202)
-                self.assertEqual(
-                    resolve_task_receipt(response.data["task_id"], self.author, kind, post_id),
-                    task.return_value.id,
-                )
+                self.assertEqual(response.status_code, 405)
+        self.assertEqual(Comment.objects.filter(blog_post=self.post).count(), 1)
+        self.comment.refresh_from_db()
+        self.assertEqual(self.comment.content, "Public comment")
+
+    def test_retired_comment_notification_tasks_do_not_duplicate(self):
+        result = create_comment_notification.run(self.comment.id, self.author.id, self.reader.id)
+        self.assertFalse(result["success"])
+        result = create_notification.run(
+            recipient_id=self.author.id, actor_id=self.reader.id,
+            notification_type="comment_on_post", title="Old comment", message="Old comment",
+            content_type_id=ContentType.objects.get_for_model(Comment).id,
+            object_id=self.comment.id,
+        )
+        self.assertFalse(result["success"])
+        self.assertFalse(Notification.objects.exists())
+
+    def test_comment_admin_only_edits_moderation_fields(self):
+        client = Client()
+        client.force_login(self.superuser)
+        base = "/admin/blog/comment/"
+        self.assertEqual(client.get(base).status_code, 200)
+        self.assertEqual(client.get(f"{base}{self.comment.id}/change/").status_code, 200)
+        self.assertEqual(client.post(f"{base}add/", {
+            "blog_post": self.post.id, "author": self.author.id, "content": "Bypass",
+        }).status_code, 403)
+        self.assertEqual(client.post(f"{base}{self.comment.id}/delete/", {"post": "yes"}).status_code, 403)
+        response = client.post(f"{base}{self.comment.id}/change/", {
+            "content": "Bypass", "hidden": "on", "_save": "Save",
+        })
+        self.assertEqual(response.status_code, 302)
+        self.comment.refresh_from_db()
+        self.assertEqual(self.comment.content, "Public comment")
+        self.assertTrue(self.comment.hidden)

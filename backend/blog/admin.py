@@ -42,8 +42,16 @@ class TagAdmin(admin.ModelAdmin):
 
 @admin.register(Comment)
 class CommentAdmin(admin.ModelAdmin):
-    list_display = ("blog_post", "author", "content", "pub_date")
+    actions = None
+    list_display = ("blog_post", "author", "content", "hidden", "pinned", "pub_date")
     search_fields = ("content",)
-    list_filter = ("blog_post", "author", "pub_date")
+    list_filter = ("blog_post", "author", "hidden", "pub_date")
     date_hierarchy = "pub_date"
     ordering = ("-pub_date",)
+    readonly_fields = ("blog_post", "author", "content", "pub_date")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

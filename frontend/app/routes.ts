@@ -9,6 +9,7 @@ export default [
   route("content/posts", "routes/content.posts.ts"),
   route("content/posts/:postId", "routes/content.posts.$postId.ts"),
   route("content/posts/:postId/comments", "routes/content.posts.$postId.comments.ts"),
+  route("content/posts/:postId/comments/:commentId", "routes/content.posts.$postId.comments.$commentId.ts"),
   route("content/posts/:postId/like", "routes/content.posts.$postId.like.ts"),
   layout("routes/_app.tsx", [
     index("routes/_app._index.tsx"),

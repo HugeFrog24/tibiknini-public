@@ -25,9 +25,9 @@ private-post permission matrix. It cleans up the fixture in a `finally` block.
 The September 2024 archive has no comment rows, so archived-data parity for
 comments is not available from that backup.
 
-Comment creation, editing, deletion, moderation, and Celery task receipts still
-use Django. Their cutover is a separate step. The old Django comment read URL
-remains available for clients that have not moved.
+Comment creation, editing, and deletion now use React Router actions; see
+`docs/comment-write-cutover.md`. The old Django comment read URL remains
+available for clients that have not moved.
 
 Upstream guidance: [React Router server loaders](https://reactrouter.com/start/framework/data-loading)
 and [resource routes](https://reactrouter.com/how-to/resource-routes).

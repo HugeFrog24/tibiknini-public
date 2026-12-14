@@ -6,9 +6,6 @@ import BlogPostDetail from "../components/BlogPostDetail";
 import {
   fetchPublicBlogPost,
   fetchReportReasons,
-  createComment,
-  updateComment,
-  deleteComment,
   reportComment,
   reportPost
 } from "../utils/server-fetch";
@@ -80,52 +77,6 @@ export async function action({ request, params }: ActionFunctionArgs) {
     console.log('🔍 DEBUG: Post ID:', postId);
     
     switch (actionType) {
-      case 'create': {
-        const content = formData.get('content') as string;
-        
-        if (!content?.trim()) {
-          return { error: 'Comment content is required' };
-        }
-
-        console.log('🔍 DEBUG: Creating comment with content:', content);
-        
-        const comment = await createComment(postId, content.trim(), request);
-        
-        console.log('🔍 DEBUG: Comment created successfully:', comment);
-        return { success: true, comment };
-      }
-      
-      case 'update': {
-        const commentId = formData.get('commentId') as string;
-        const content = formData.get('content') as string;
-        
-        if (!commentId || !content?.trim()) {
-          return { error: 'Comment ID and content are required' };
-        }
-
-        console.log('🔍 DEBUG: Updating comment:', commentId);
-        
-        const comment = await updateComment(postId, commentId, content.trim(), request);
-        
-        console.log('🔍 DEBUG: Comment updated successfully:', comment);
-        return { success: true, comment };
-      }
-      
-      case 'delete': {
-        const commentId = formData.get('commentId') as string;
-        
-        if (!commentId) {
-          return { error: 'Comment ID is required' };
-        }
-
-        console.log('🔍 DEBUG: Deleting comment:', commentId);
-        
-        await deleteComment(postId, commentId, request);
-        
-        console.log('🔍 DEBUG: Comment deleted successfully');
-        return { success: true, deleted: commentId };
-      }
-      
       case 'reportComment': {
         const commentId = formData.get('commentId') as string;
         const reason = formData.get('reason') as string;

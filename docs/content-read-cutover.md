@@ -22,8 +22,9 @@ override; no request reached the live domain.
 Post creation, editing, and deletion now use React Router actions; see
 `docs/content-write-cutover.md`. Likes use React Router actions too; see
 `docs/like-cutover.md`. Comment reads now use React Router loaders; see
-`docs/comment-read-cutover.md`. Django still owns comment writes, other moderation
-workflows, and the setup-status gate. Keep the older read APIs
+`docs/comment-read-cutover.md`. Comment writes now use React Router actions;
+see `docs/comment-write-cutover.md`. Django still owns other moderation
+workflows and the setup-status gate. Keep the older read APIs
 available until remaining callers have moved.
 
 Upstream guidance: [React Router resource routes](https://reactrouter.com/how-to/resource-routes),

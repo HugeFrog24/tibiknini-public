@@ -124,6 +124,48 @@ export async function analyzePublishedPost(client: PoolClient, post: {
   return analysis;
 }
 
+export async function analyzeComment(client: PoolClient, comment: {
+  id: number; content: string;
+}) {
+  const types = await client.query<{ id: number }>(`
+    SELECT id FROM django_content_type WHERE app_label = 'blog' AND model = 'comment' LIMIT 1
+  `);
+  if (!types.rowCount) throw new Error("Comment content type is missing");
+  // Rule changes and the visible comment commit cannot interleave.
+  await client.query("LOCK TABLE moderation_badword IN SHARE MODE");
+  const rules = await client.query<BadWord>(`
+    SELECT word, severity, is_regex, description FROM moderation_badword WHERE is_active = true
+  `);
+  const analysis = analyzeContent(comment.content, rules.rows);
+  const typeId = types.rows[0].id;
+  const existing = await client.query<{ id: number }>(`
+    SELECT id FROM moderation_contentanalysisresult
+    WHERE content_type_id = $1 AND object_id = $2 ORDER BY id LIMIT 1 FOR UPDATE
+  `, [typeId, comment.id]);
+  if (existing.rowCount) {
+    await client.query(`
+      UPDATE moderation_contentanalysisresult SET
+        flagged_words = $2::jsonb, severity_score = $3, max_severity = $4,
+        content_length = $5, action_required = $6, auto_hidden = $7,
+        action_taken = action_taken OR $7, analyzed_at = now()
+      WHERE id = $1
+    `, [existing.rows[0].id, JSON.stringify(analysis.flagged_words), analysis.severity_score,
+      analysis.max_severity, analysis.content_length, analysis.action_required, analysis.auto_hide]);
+  } else {
+    await client.query(`
+      INSERT INTO moderation_contentanalysisresult
+        (content_type_id, object_id, flagged_words, severity_score, max_severity,
+         analyzed_at, content_length, language_detected, action_required, action_taken, auto_hidden)
+      VALUES ($1, $2, $3::jsonb, $4, $5, now(), $6, '', $7, $8, $8)
+    `, [typeId, comment.id, JSON.stringify(analysis.flagged_words), analysis.severity_score,
+      analysis.max_severity, analysis.content_length, analysis.action_required, analysis.auto_hide]);
+  }
+  if (analysis.auto_hide) {
+    await client.query("UPDATE blog_comment SET hidden = true WHERE id = $1", [comment.id]);
+  }
+  return { ...analysis, content_type_id: typeId };
+}
+
 export async function sendAutoHideNotice(notice: {
   email: string;
   title: string;
@@ -152,5 +194,35 @@ export async function sendAutoHideNotice(notice: {
       `${notice.moderation.analysis_summary}\n\n` +
       `Severity: ${notice.moderation.max_severity || "none"} (${notice.moderation.severity_score}/100).\n` +
       `Please review your post or contact the site staff.`,
+  });
+}
+
+export async function sendCommentAutoHideNotice(notice: {
+  email: string;
+  commentId: number;
+  moderation: ReturnType<typeof analyzeContent>;
+}) {
+  if (!notice.email) return;
+  const { pool } = await getReadyAuth();
+  const { rows } = await pool.query(`
+    SELECT host, port, username, password, use_tls, from_email
+    FROM core_smtpsettings LIMIT 1
+  `);
+  const smtp = rows[0];
+  if (!smtp?.host || !smtp?.from_email) return;
+  const site = await pool.query<{ site_title: string }>("SELECT site_title FROM core_siteinfo LIMIT 1");
+  const siteName = site.rows[0]?.site_title || "Our Platform";
+  const transport = nodemailer.createTransport({
+    host: smtp.host, port: smtp.port, secure: smtp.port === 465,
+    requireTLS: smtp.use_tls && smtp.port !== 465,
+    ignoreTLS: !smtp.use_tls,
+    auth: smtp.username ? { user: smtp.username, pass: smtp.password } : undefined,
+  });
+  await transport.sendMail({
+    from: smtp.from_email, to: notice.email,
+    subject: `Comment Automatically Hidden - ${siteName}`,
+    text: `Your comment #${notice.commentId} was automatically hidden.\n\n` +
+      `${notice.moderation.analysis_summary}\n\n` +
+      `Severity: ${notice.moderation.max_severity || "none"} (${notice.moderation.severity_score}/100).`,
   });
 }

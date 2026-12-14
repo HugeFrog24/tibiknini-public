@@ -1,5 +1,5 @@
 import * as React from "react";
-import { useFetcher, Link, useActionData } from 'react-router';
+import { useFetcher, Link } from 'react-router';
 import {
   Box,
   TextField,
@@ -26,7 +26,6 @@ import DeleteIcon from '@mui/icons-material/Delete';
 import FlagIcon from '@mui/icons-material/Flag';
 import UserContext from "../contexts/UserContext";
 import type { UserContextType } from "../contexts/UserContext";
-import { useComment } from "../hooks/useComment";
 import { toast } from "react-toastify";
 import { TOAST_MESSAGES } from "../constants/toastMessages";
 
@@ -56,23 +55,29 @@ interface BlogPostCommentsProps {
   reportReasons?: ReportReason[];
 }
 
+type MutationData = {
+  status?: string;
+  result?: { hidden?: boolean };
+  error?: string;
+  fields?: Record<string, string>;
+};
+
+type PendingMutation = { kind: 'create' | 'update' | 'delete'; commentId?: number };
+
 export default function BlogPostComments({ postId, comments = [], reportReasons = [] }: BlogPostCommentsProps) {
   const fetcher = useFetcher();
-  const actionData = useActionData() as { success?: boolean; error?: string; comment?: any; deleted?: string } | undefined;
+  const mutationFetcher = useFetcher<MutationData>();
   const { user, isAuthenticated } = React.useContext<UserContextType>(UserContext);
-  const { createComment, updateComment, deleteComment, pollTaskCompletion } = useComment();
-  
-  // Local state for comments to enable in-place updates
-  const [localComments, setLocalComments] = React.useState<Comment[]>(comments);
-  
   const [editingCommentId, setEditingCommentId] = React.useState<number | null>(null);
   const [editContent, setEditContent] = React.useState("");
   const [newComment, setNewComment] = React.useState("");
-  
-  // Async operation states
-  const [isCreating, setIsCreating] = React.useState(false);
-  const [isUpdating, setIsUpdating] = React.useState(false);
-  const [deletingCommentId, setDeletingCommentId] = React.useState<number | null>(null);
+  const [pending, setPending] = React.useState<PendingMutation | null>(null);
+  const createKey = React.useRef(crypto.randomUUID());
+  const submittedContent = React.useRef("");
+  const handledData = React.useRef<MutationData | undefined>(undefined);
+  const isCreating = pending?.kind === 'create';
+  const isUpdating = pending?.kind === 'update';
+  const deletingCommentId = pending?.kind === 'delete' ? pending.commentId : null;
   
   // Report dialog state
   const [reportDialogOpen, setReportDialogOpen] = React.useState(false);
@@ -80,150 +85,64 @@ export default function BlogPostComments({ postId, comments = [], reportReasons 
   const [reportDescription, setReportDescription] = React.useState('');
   const [reportingCommentId, setReportingCommentId] = React.useState<number | null>(null);
 
-  // Update local comments when props change
-  React.useEffect(() => {
-    setLocalComments(comments);
-  }, [comments]);
-
-  const handleSubmitComment = async () => {
-    if (!newComment.trim() || isCreating) return;
-
-    setIsCreating(true);
-    
-    try {
-      // Start async comment creation
-      const taskResponse = await createComment(postId, newComment.trim());
-      
-      // Poll for completion
-      const result = await pollTaskCompletion(
-        taskResponse.task_id,
-        'create',
-        postId,
-        (status) => {
-          console.log(`Comment creation status: ${status}`);
-        }
-      );
-      
-      // Add the new comment to local state
-      if (result.success && result.comment_id) {
-        const newCommentObj: Comment = {
-          id: result.comment_id,
-          content: result.content || newComment.trim(),
-          author: {
-            id: user?.id || 0,
-            username: result.author || user?.username || 'Unknown',
-            image: user?.image ?? undefined
-          },
-          pub_date: result.created_at || new Date().toISOString()
-        };
-        
-        setLocalComments(prev => [newCommentObj, ...prev]);
-      }
-      
-      // Clear the input and show success message
-      setNewComment("");
-      toast.success(TOAST_MESSAGES.COMMENT?.CREATE_SUCCESS || 'Comment created successfully!');
-      
-    } catch (error) {
-      console.error('Error creating comment:', error);
-      toast.error(TOAST_MESSAGES.COMMENT?.CREATE_ERROR || 'Failed to create comment');
-    } finally {
-      setIsCreating(false);
-    }
+  const handleSubmitComment = () => {
+    const content = newComment.trim();
+    if (!content || pending) return;
+    if (content !== submittedContent.current) createKey.current = crypto.randomUUID();
+    submittedContent.current = content;
+    setPending({ kind: 'create' });
+    mutationFetcher.submit({ content, idempotency_key: createKey.current }, {
+      method: 'post', encType: 'application/json', action: `/content/posts/${postId}/comments`,
+    });
   };
 
-  // Handle action responses
   React.useEffect(() => {
-    if (actionData?.error) {
-      console.error('🔍 DEBUG: Action error:', actionData.error);
-      // You can add toast notification here
-    } else if (actionData?.success) {
-      console.log('🔍 DEBUG: Action success:', actionData);
-      // You can add success toast notification here
+    const data = mutationFetcher.data;
+    if (!pending || mutationFetcher.state !== 'idle' || !data || data === handledData.current) return;
+    handledData.current = data;
+    if (data.status === 'completed') {
+      if (pending.kind === 'create') {
+        setNewComment("");
+        submittedContent.current = "";
+        createKey.current = crypto.randomUUID();
+        if (data.result?.hidden) toast.info('Your comment was hidden for moderation.');
+        else toast.success(TOAST_MESSAGES.COMMENT?.CREATE_SUCCESS || 'Comment created successfully!');
+      } else if (pending.kind === 'update') {
+        setEditingCommentId(null);
+        setEditContent("");
+        if (data.result?.hidden) toast.info('The edited comment was hidden for moderation.');
+        else toast.success(TOAST_MESSAGES.COMMENT?.UPDATE_SUCCESS || 'Comment updated successfully!');
+      } else {
+        toast.success(TOAST_MESSAGES.COMMENT?.DELETE_SUCCESS || 'Comment deleted successfully!');
+      }
+    } else {
+      toast.error(data.fields?.content || data.fields?.idempotency_key || data.error || 'Comment request failed');
     }
-  }, [actionData]);
+    setPending(null);
+  }, [mutationFetcher.data, mutationFetcher.state, pending]);
 
   const handleEditComment = (comment: Comment) => {
     setEditingCommentId(comment.id);
     setEditContent(comment.content);
   };
 
-  const handleUpdateComment = async () => {
-    if (!editContent.trim() || !editingCommentId || isUpdating) return;
-
-    setIsUpdating(true);
-    
-    try {
-      // Start async comment update
-      const taskResponse = await updateComment(postId, editingCommentId, editContent.trim());
-      
-      // Poll for completion
-      const result = await pollTaskCompletion(
-        taskResponse.task_id,
-        'update',
-        postId,
-        (status) => {
-          console.log(`Comment update status: ${status}`);
-        }
-      );
-      
-      // Update the comment in local state
-      if (result.success && result.comment_id) {
-        setLocalComments(prev =>
-          prev.map(comment =>
-            comment.id === editingCommentId
-              ? { ...comment, content: result.content || editContent.trim() }
-              : comment
-          )
-        );
-      }
-      
-      // Clear editing state and show success message
-      setEditingCommentId(null);
-      setEditContent("");
-      toast.success(TOAST_MESSAGES.COMMENT?.UPDATE_SUCCESS || 'Comment updated successfully!');
-      
-    } catch (error) {
-      console.error('Error updating comment:', error);
-      toast.error(TOAST_MESSAGES.COMMENT?.UPDATE_ERROR || 'Failed to update comment');
-    } finally {
-      setIsUpdating(false);
-    }
+  const handleUpdateComment = () => {
+    if (!editContent.trim() || !editingCommentId || pending) return;
+    setPending({ kind: 'update', commentId: editingCommentId });
+    mutationFetcher.submit({ content: editContent.trim() }, {
+      method: 'patch', encType: 'application/json',
+      action: `/content/posts/${postId}/comments/${editingCommentId}`,
+    });
   };
 
-  const handleDeleteComment = async (commentId: number) => {
+  const handleDeleteComment = (commentId: number) => {
+    if (pending) return;
     if (!window.confirm('Are you sure you want to delete this comment?')) return;
-
-    setDeletingCommentId(commentId);
-    
-    try {
-      // Start async comment deletion
-      const taskResponse = await deleteComment(postId, commentId);
-      
-      // Poll for completion
-      const result = await pollTaskCompletion(
-        taskResponse.task_id,
-        'delete',
-        postId,
-        (status) => {
-          console.log(`Comment deletion status: ${status}`);
-        }
-      );
-      
-      // Remove the comment from local state
-      if (result.success) {
-        setLocalComments(prev => prev.filter(comment => comment.id !== commentId));
-      }
-      
-      // Show success message
-      toast.success(TOAST_MESSAGES.COMMENT?.DELETE_SUCCESS || 'Comment deleted successfully!');
-      
-    } catch (error) {
-      console.error('Error deleting comment:', error);
-      toast.error(TOAST_MESSAGES.COMMENT?.DELETE_ERROR || 'Failed to delete comment');
-    } finally {
-      setDeletingCommentId(null);
-    }
+    setPending({ kind: 'delete', commentId });
+    mutationFetcher.submit({}, {
+      method: 'delete', encType: 'application/json',
+      action: `/content/posts/${postId}/comments/${commentId}`,
+    });
   };
 
   const handleOpenReportDialog = (commentId: number) => {
@@ -254,7 +173,7 @@ export default function BlogPostComments({ postId, comments = [], reportReasons 
   return (
     <Box sx={{ mt: 4 }}>
       <Typography variant="h6" gutterBottom>
-        Comments ({Array.isArray(localComments) ? localComments.length : 0})
+        Comments ({comments.length})
       </Typography>
 
       {isAuthenticated ? (
@@ -267,13 +186,13 @@ export default function BlogPostComments({ postId, comments = [], reportReasons 
             placeholder="Write a comment..."
             value={newComment}
             onChange={(e) => setNewComment(e.target.value)}
-            disabled={isCreating}
+            disabled={!!pending}
           />
           <Box sx={{ mt: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
             <Button
               variant="contained"
               onClick={handleSubmitComment}
-              disabled={!newComment.trim() || isCreating}
+              disabled={!newComment.trim() || !!pending}
               startIcon={isCreating ? <CircularProgress size={16} /> : undefined}
             >
               {isCreating ? 'Creating...' : 'Post Comment'}
@@ -293,7 +212,7 @@ export default function BlogPostComments({ postId, comments = [], reportReasons 
       )}
 
       <Stack spacing={2}>
-        {Array.isArray(localComments) && localComments.map((comment) => (
+        {comments.map((comment) => (
           <Card key={comment.id}>
             <CardContent>
               <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
@@ -326,7 +245,7 @@ export default function BlogPostComments({ postId, comments = [], reportReasons 
                   <Button
                     variant="contained"
                     onClick={handleUpdateComment}
-                    disabled={!editContent.trim() || isUpdating}
+                    disabled={!editContent.trim() || !!pending}
                     size="small"
                     sx={{ mr: 1 }}
                     startIcon={isUpdating ? <CircularProgress size={16} /> : undefined}
@@ -336,7 +255,7 @@ export default function BlogPostComments({ postId, comments = [], reportReasons 
                   <Button
                     onClick={() => setEditingCommentId(null)}
                     size="small"
-                    disabled={isUpdating}
+                    disabled={!!pending}
                   >
                     Cancel
                   </Button>
@@ -350,11 +269,12 @@ export default function BlogPostComments({ postId, comments = [], reportReasons 
                 <Box>
                   <Typography variant="body2">{comment.content}</Typography>
                   <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 1 }}>
-                    {isAuthenticated && user?.id === comment.author?.id && (
+                    {isAuthenticated && (user?.id === comment.author?.id || user?.is_staff) && (
                       <>
                         <IconButton
                           size="small"
                           color="primary"
+                          aria-label="Edit comment"
                           onClick={() => handleEditComment(comment)}
                         >
                           <EditIcon fontSize="small" />
@@ -362,8 +282,9 @@ export default function BlogPostComments({ postId, comments = [], reportReasons 
                         <IconButton
                           size="small"
                           color="error"
+                          aria-label="Delete comment"
                           onClick={() => handleDeleteComment(comment.id)}
-                          disabled={deletingCommentId === comment.id}
+                          disabled={!!pending}
                         >
                           {deletingCommentId === comment.id ? (
                             <CircularProgress size={16} />

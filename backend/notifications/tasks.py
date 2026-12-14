@@ -42,6 +42,10 @@ def create_notification(
     Returns:
         Dictionary with success status and notification details
     """
+    # A queued notification from the retired comment writer must not race the
+    # notification inserted by the React Router comment action.
+    if notification_type == NotificationType.COMMENT_ON_POST:
+        return {"success": False, "error": "Django comment notifications retired"}
     try:
         with transaction.atomic():
             # Get recipient and actor
@@ -205,50 +209,8 @@ def send_notification_email(self, notification_id: int)-> dict[str, Any]:
 
 @shared_task
 def create_comment_notification(comment_id: int, post_author_id: int, commenter_id: int) -> dict[str, Any]:
-    """
-    Create a notification when someone comments on a post.
-    
-    Args:
-        comment_id: ID of the comment
-        post_author_id: ID of the post author
-        commenter_id: ID of the person who commented
-        
-    Returns:
-        Dictionary with success status
-    """
-    try:
-        # Don't notify if user commented on their own post
-        if post_author_id == commenter_id:
-            return {"success": True, "skipped": True, "reason": "Self-comment"}
-        
-        # Get the comment and related objects
-        from blog.models import Comment
-        comment = Comment.objects.select_related('author', 'blog_post').get(id=comment_id)
-        
-        # Get content type for the comment
-        content_type = ContentType.objects.get_for_model(Comment)
-        
-        # Create notification
-        result = create_notification.delay(
-            recipient_id=post_author_id,
-            actor_id=commenter_id,
-            notification_type=NotificationType.COMMENT_ON_POST,
-            title=f"{comment.author.username} commented on your post",
-            message=f'"{comment.content[:100]}{"..." if len(comment.content) > 100 else ""}"',
-            content_type_id=content_type.id,
-            object_id=comment_id,
-            extra_data={
-                'post_id': comment.blog_post.id,
-                'post_title': comment.blog_post.title
-            }
-        )
-        
-        logger.info(f"Queued comment notification for post author {post_author_id}")
-        return {"success": True, "task_id": result.id}
-        
-    except Exception as e:
-        logger.error(f"Error creating comment notification: {e}")
-        return {"success": False, "error": str(e)}
+    # Keep the Celery task name registered to consume old Redis messages.
+    return {"success": False, "error": "Django comment notifications retired"}
 
 
 @shared_task

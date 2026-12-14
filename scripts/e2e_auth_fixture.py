@@ -151,9 +151,16 @@ elif action == "cleanup":
     post_ids = list(BlogPost.objects.filter(
         author__username__in=data["usernames"]
     ).values_list("id", flat=True))
+    comment_ids = list(Comment.objects.filter(
+        blog_post_id__in=post_ids
+    ).values_list("id", flat=True))
     ContentAnalysisResult.objects.filter(
         content_type=ContentType.objects.get_for_model(BlogPost),
         object_id__in=post_ids,
+    ).delete()
+    ContentAnalysisResult.objects.filter(
+        content_type=ContentType.objects.get_for_model(Comment),
+        object_id__in=comment_ids,
     ).delete()
     for username in data["usernames"]:
         with transaction.atomic():

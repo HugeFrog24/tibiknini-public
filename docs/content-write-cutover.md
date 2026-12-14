@@ -41,14 +41,16 @@ Before enabling a Celery worker against a restored database and Redis bind
 mount, inspect queued legacy post tasks. The three retired post task names
 remain registered so old Redis messages can be consumed; every invocation
 returns a failed result without creating, changing, or deleting a post. The
-web editor's actions do not enqueue post tasks. Comments and other Django
-operations still need their existing worker until those flows are migrated.
+web editor's actions do not enqueue post tasks. Other Django operations still
+need their existing worker until those flows are migrated; comment writes now
+use React Router actions (see `docs/comment-write-cutover.md`).
 
 During a deployment, stop any old Celery workers before exposing the new
 read-only Django endpoints, then replace the worker image. A worker still
 running the previous code could execute a post task already in Redis. Keep
 the Redis bind mount intact and inspect its queued tasks before restarting
-workers; unrelated comment and moderation tasks still need processing.
+workers; unrelated moderation tasks still need processing. Retired comment
+tasks remain registered but cannot mutate comments.
 
 Published direct writes hold a PostgreSQL SHARE table lock on active moderation
 rules through commit. Concurrent rule changes therefore finish before or after

@@ -80,41 +80,6 @@ export async function reviewReport(reportId: string, verdict: string, note: stri
   });
 }
 
-// Comment mutation functions for server-side actions
-export async function createComment(postId: string, content: string, request: Request) {
-  return fetchFromApi(`/blog/posts/id/${postId}/comments/`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Cookie: request.headers.get('Cookie') || '',
-      'X-CSRFToken': extractCSRFToken(request),
-    },
-    body: JSON.stringify({ content }),
-  });
-}
-
-export async function updateComment(postId: string, commentId: string, content: string, request: Request) {
-  return fetchFromApi(`/blog/posts/id/${postId}/comments/${commentId}/`, {
-    method: 'PUT',
-    headers: {
-      'Content-Type': 'application/json',
-      Cookie: request.headers.get('Cookie') || '',
-      'X-CSRFToken': extractCSRFToken(request),
-    },
-    body: JSON.stringify({ content }),
-  });
-}
-
-export async function deleteComment(postId: string, commentId: string, request: Request) {
-  return fetchFromApi(`/blog/posts/id/${postId}/comments/${commentId}/`, {
-    method: 'DELETE',
-    headers: {
-      Cookie: request.headers.get('Cookie') || '',
-      'X-CSRFToken': extractCSRFToken(request),
-    },
-  });
-}
-
 export async function reportComment(commentId: string, reason: string, description: string, request: Request) {
   return fetchFromApi('/moderation/reports/', {
     method: 'POST',

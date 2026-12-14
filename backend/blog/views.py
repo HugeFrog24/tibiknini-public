@@ -10,12 +10,7 @@ from api.permissions import IsVisibleOrAuthorOrStaff
 from .models import BlogPost, Comment
 from .pagination import CustomPageNumberPagination
 from .serializers import BlogPostSerializer, CommentSerializer
-from .task_receipts import issue_task_receipt, resolve_task_receipt
-from .tasks import (
-    process_comment_creation,
-    process_comment_update,
-    process_comment_deletion
-)
+from .task_receipts import resolve_task_receipt
 
 User = get_user_model()
 
@@ -232,111 +227,16 @@ class CommentTaskStatusView(generics.GenericAPIView):
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
-class CommentViewSet(viewsets.ModelViewSet):
-    queryset = Comment.objects.all().order_by("-pub_date")
+class CommentViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = CommentSerializer
     lookup_field = "pk"
+    permission_classes = [IsAuthenticatedOrReadOnly, IsVisibleOrAuthorOrStaff]
 
     def get_permissions(self):
-        """
-        Instantiates and returns the list of permissions that this view requires.
-        """
-        if self.action == 'create':
-            # For creating comments, only require authentication
-            permission_classes = [IsAuthenticated, IsVisibleOrAuthorOrStaff]
-        else:
-            # For other actions (retrieve, update, delete), check object permissions
-            permission_classes = [IsAuthenticatedOrReadOnly, IsVisibleOrAuthorOrStaff]
-        
-        return [permission() for permission in permission_classes]
-
-    def create(self, request, *args, **kwargs):
-        """
-        Create a comment asynchronously using Celery.
-        """
-        post_id = self.kwargs.get("post_id")
-        if not post_id:
-            return Response({
-                'error': 'Post ID is required'
-            }, status=status.HTTP_400_BAD_REQUEST)
-        
-        # Validate that the post exists
-        post = get_object_or_404(BlogPost, id=post_id)
-        self.check_object_permissions(request, post)
-        
-        serializer = self.get_serializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        
-        # Prepare data for async processing
-        comment_data = {
-            'content': serializer.validated_data.get('content', ''),
-        }
-        
-        # Queue the async task
-        task = process_comment_creation.delay(request.user.id, post_id, comment_data)
-        
-        return Response({
-            'task_id': issue_task_receipt(task.id, request.user.id, "comment", int(post_id)),
-            'status': 'processing',
-            'message': 'Comment creation queued for processing'
-        }, status=status.HTTP_202_ACCEPTED)
-
-    def update(self, request, *args, **kwargs):
-        """
-        Update a comment asynchronously using Celery.
-        """
-        partial = kwargs.pop('partial', False)
-        instance = self.get_object()
-        serializer = self.get_serializer(instance, data=request.data, partial=partial)
-        serializer.is_valid(raise_exception=True)
-        
-        # Check permissions
-        if instance.author != request.user and not request.user.is_staff:
-            return Response({
-                'error': 'Permission denied'
-            }, status=status.HTTP_403_FORBIDDEN)
-        
-        # Prepare data for async processing
-        comment_data = {}
-        if 'content' in serializer.validated_data:
-            comment_data['content'] = serializer.validated_data['content']
-        
-        # Queue the async task
-        task = process_comment_update.delay(instance.id, request.user.id, comment_data)
-        
-        return Response({
-            'task_id': issue_task_receipt(task.id, request.user.id, "comment", instance.blog_post_id),
-            'status': 'processing',
-            'message': 'Comment update queued for processing'
-        }, status=status.HTTP_202_ACCEPTED)
-
-    def partial_update(self, request, *args, **kwargs):
-        """
-        Partially update a comment asynchronously using Celery.
-        """
-        kwargs['partial'] = True
-        return self.update(request, *args, **kwargs)
-
-    def destroy(self, request, *args, **kwargs):
-        """
-        Delete a comment asynchronously using Celery.
-        """
-        instance = self.get_object()
-        
-        # Check permissions
-        if instance.author != request.user and not request.user.is_staff:
-            return Response({
-                'error': 'Permission denied'
-            }, status=status.HTTP_403_FORBIDDEN)
-        
-        # Queue the async task
-        task = process_comment_deletion.delay(instance.id, request.user.id)
-        
-        return Response({
-            'task_id': issue_task_receipt(task.id, request.user.id, "comment", instance.blog_post_id),
-            'status': 'processing',
-            'message': 'Comment deletion queued for processing'
-        }, status=status.HTTP_202_ACCEPTED)
+        # Report retired methods as 405 even for anonymous callers.
+        if self.request.method not in ("GET", "HEAD", "OPTIONS"):
+            return [AllowAny()]
+        return super().get_permissions()
 
     def get_queryset(self):
         post_id = self.kwargs.get("post_id")

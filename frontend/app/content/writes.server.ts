@@ -207,6 +207,14 @@ export async function deletePost(request: Request, rawId: string) {
     await client.query(`DELETE FROM moderation_contentanalysisresult
         WHERE object_id = $1 AND content_type_id IN
           (SELECT id FROM django_content_type WHERE app_label = 'blog' AND model = 'blogpost')`, [id]);
+    await client.query(`DELETE FROM moderation_contentanalysisresult
+        WHERE content_type_id IN
+          (SELECT id FROM django_content_type WHERE app_label = 'blog' AND model = 'comment')
+          AND object_id IN (SELECT id FROM blog_comment WHERE blog_post_id = $1)`, [id]);
+    await client.query(`DELETE FROM notifications_notification
+        WHERE content_type_id IN
+          (SELECT id FROM django_content_type WHERE app_label = 'blog' AND model = 'comment')
+          AND object_id IN (SELECT id FROM blog_comment WHERE blog_post_id = $1)`, [id]);
     // Django's on_delete=CASCADE is implemented by its ORM; the replayed
     // PostgreSQL foreign keys do not cascade direct SQL deletes.
     await client.query("DELETE FROM blog_like WHERE post_id = $1", [id]);
