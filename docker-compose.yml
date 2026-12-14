@@ -153,175 +153,6 @@ services:
         - action: rebuild
           path: ./backend/Dockerfile
 
-  celery_worker:
-    build:
-      context: .
-      dockerfile: backend/Dockerfile
-      target: production
-    profiles: ["legacy-celery-prod"]
-    volumes:
-      - media_volume:/var/www/media
-      - ./config:/config
-    environment:
-      CELERY_BROKER_URL: "redis://redis:6379/0"
-      CELERY_RESULT_BACKEND: "redis://redis:6379/0"
-      REDIS_HOST: "redis"
-      DOMAIN_NAME: ${DOMAIN_NAME:-boger.dev}
-      MEDIA_PATH: /var/www/media
-      BETTER_AUTH_CUTOVER: "true"
-      POSTGRES_DB: tibiknini
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_HOST: postgres
-      POSTGRES_PORT: 5432
-      SETUP_CONFIG_DIR: /config
-    command: celery -A backend worker -l info
-    secrets:
-      - django_secret_key
-    depends_on:
-      - redis
-      - postgres
-      - django
-    networks:
-      - app_network
-    restart: "no"
-
-  celery_worker-dev:
-    build:
-      context: .
-      dockerfile: backend/Dockerfile
-      target: development
-    profiles: ["legacy-celery-dev"]
-    volumes:
-      - ${DEV_DATA_DIR:-./dev-data}/config:/config
-      - ${DEV_DATA_DIR:-./dev-data}/media:/usr/src/app/media
-    environment:
-      DEBUG: "True"
-      DOMAIN_NAME: localhost
-      MEDIA_PATH: /usr/src/app/media
-      BETTER_AUTH_CUTOVER: "true"
-      DJANGO_SETTINGS_MODULE: "backend.settings"
-      CELERY_BROKER_URL: "redis://redis-dev:6379/0"
-      CELERY_RESULT_BACKEND: "redis://redis-dev:6379/0"
-      REDIS_HOST: "redis-dev"
-      POSTGRES_DB: tibiknini_dev
-      POSTGRES_USER: tibiknini_dev
-      POSTGRES_PASSWORD: dev-only-password
-      POSTGRES_HOST: postgres-dev
-      POSTGRES_PORT: 5432
-      SETUP_CONFIG_DIR: /config
-    command: celery -A backend worker -l info
-    user: celery
-    networks:
-      - app_network
-    depends_on:
-      redis-dev:
-        condition: service_healthy
-      postgres-dev:
-        condition: service_healthy
-      django-dev:
-        condition: service_healthy
-    develop:
-      watch:
-        - action: sync+restart
-          path: ./backend
-          target: /usr/src/app
-          ignore:
-            - __pycache__/
-            - staticfiles/
-            - media/
-            - .env
-            - requirements.lock
-            - Dockerfile
-        - action: rebuild
-          path: ./backend/requirements.lock
-        - action: rebuild
-          path: ./backend/Dockerfile
-
-  celery_beat:
-    build:
-      context: .
-      dockerfile: backend/Dockerfile
-      target: production
-    profiles: ["legacy-celery-prod"]
-    volumes:
-      - media_volume:/var/www/media
-      - ./config:/config
-    environment:
-      CELERY_BROKER_URL: "redis://redis:6379/0"
-      CELERY_RESULT_BACKEND: "redis://redis:6379/0"
-      REDIS_HOST: "redis"
-      DOMAIN_NAME: ${DOMAIN_NAME:-boger.dev}
-      MEDIA_PATH: /var/www/media
-      BETTER_AUTH_CUTOVER: "true"
-      POSTGRES_DB: tibiknini
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_HOST: postgres
-      POSTGRES_PORT: 5432
-      SETUP_CONFIG_DIR: /config
-    command: sh -c "python wait_for_setup_migrations.py && exec celery -A backend beat -l info"
-    secrets:
-      - django_secret_key
-    depends_on:
-      - redis
-      - postgres
-      - django
-    networks:
-      - app_network
-    restart: "no"
-
-  celery_beat-dev:
-    build:
-      context: .
-      dockerfile: backend/Dockerfile
-      target: development
-    profiles: ["legacy-celery-dev"]
-    volumes:
-      - ${DEV_DATA_DIR:-./dev-data}/config:/config
-    environment:
-      DEBUG: "True"
-      DOMAIN_NAME: localhost
-      MEDIA_PATH: /usr/src/app/media
-      BETTER_AUTH_CUTOVER: "true"
-      DJANGO_SETTINGS_MODULE: "backend.settings"
-      CELERY_BROKER_URL: "redis://redis-dev:6379/0"
-      CELERY_RESULT_BACKEND: "redis://redis-dev:6379/0"
-      REDIS_HOST: "redis-dev"
-      POSTGRES_DB: tibiknini_dev
-      POSTGRES_USER: tibiknini_dev
-      POSTGRES_PASSWORD: dev-only-password
-      POSTGRES_HOST: postgres-dev
-      POSTGRES_PORT: 5432
-      SETUP_CONFIG_DIR: /config
-    command: sh -c "python wait_for_setup_migrations.py && exec celery -A backend beat -l info"
-    user: celery
-    networks:
-      - app_network
-    depends_on:
-      redis-dev:
-        condition: service_healthy
-      postgres-dev:
-        condition: service_healthy
-      django-dev:
-        condition: service_healthy
-    develop:
-      watch:
-        - action: sync+restart
-          path: ./backend
-          target: /usr/src/app
-          ignore:
-            - __pycache__/
-            - staticfiles/
-            - media/
-            - .env
-            - requirements.lock
-            - Dockerfile
-        - action: rebuild
-          path: ./backend/requirements.lock
-        - action: rebuild
-          path: ./backend/Dockerfile
-
   frontend:
     build:
       context: ./frontend
@@ -539,7 +370,7 @@ services:
 
   redis:
     image: ${LEGACY_REDIS_IMAGE:-redis:7-alpine}
-    profiles: ["legacy-redis-prod", "legacy-celery-prod"]
+    profiles: ["legacy-redis-prod"]
     volumes:
       - redis_data:/data
     command: redis-server --appendonly yes
@@ -565,7 +396,7 @@ services:
 
   redis-dev:
     image: ${LEGACY_REDIS_IMAGE:-redis:7-alpine}
-    profiles: ["legacy-redis-dev", "legacy-celery-dev"]
+    profiles: ["legacy-redis-dev"]
     command: redis-server --appendonly yes
     volumes:
       - ${DEV_DATA_DIR:-./dev-data}/redis:/data

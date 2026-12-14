@@ -99,9 +99,10 @@ Set `DOMAIN_NAME` to the actual site host when deploying outside the original
 Plan and verify a data migration before replacing those mounts with host bind
 directories on a production host.
 
-Celery workers, beat, and Redis are excluded from the normal `dev` and `prod`
-profiles. Older Redis data is preserved for a supervised queue audit through
-the opt-in `legacy-redis-dev` or `legacy-redis-prod` profile. See
+Celery workers and beat have been removed from Compose, and Redis is excluded
+from the normal `dev` and `prod` profiles. Older Redis data is preserved for a
+supervised queue audit through the opt-in `legacy-redis-dev` or
+`legacy-redis-prod` profile. See
 `docs/celery-cutover.md` before starting any legacy worker or restoring an old
 Redis archive.
 

@@ -1,7 +1,7 @@
 # Celery and Redis cutover
 
-The normal `dev` and `prod` Compose profiles no longer start Celery workers,
-Celery beat, or Redis. Django remains available for legacy reads while the
+The normal `dev` and `prod` Compose profiles no longer start Redis, and Celery
+worker and beat services have been removed from Compose. Django remains available for legacy reads while the
 remaining API is migrated. Its task-producing signals and legacy task handlers
 return without enqueuing, sending, analyzing, or deleting data when
 `BETTER_AUTH_CUTOVER=true`. Legacy task-status routes return `410` instead of
@@ -53,8 +53,7 @@ and `redis-dev` with `redis://redis-dev:6379/0`. Inspect the old worker's
 `active`, `reserved`, and `scheduled` states before shutting it down; stop beat
 first so it cannot enqueue more tasks. Use a warm worker shutdown. Do not start
 an old worker against a restored broker until the queued task types and their
-effects have been reviewed. The `legacy-celery-prod` and
-`legacy-celery-dev` profiles are deliberately opt-in for that controlled work.
+effects have been reviewed. Workers are absent from this Compose file.
 
 An empty SQL schedule or an empty `celery` list alone is insufficient:
 Celery's Redis transport can hold unacknowledged messages separately, and
@@ -62,7 +61,9 @@ ETA tasks can be reserved by a worker. Preserve the Redis bind mount or old
 named volume after cutover. Never flush the broker or prune volumes to make an
 audit pass. If tasks remain, decide whether to discard each stale action,
 reconcile its effect against PostgreSQL, or requeue it under a supervised
-legacy worker. Do not replay old email blindly.
+worker from the old checkout after checking its code and target database. The
+current Django task handlers deliberately return inert results and must not
+be used to drain an archive. Do not replay old email blindly.
 
 Changing a Compose profile does not stop containers already running under an
 older Compose file. After the broker and worker states pass the cutover check,
