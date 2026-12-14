@@ -167,7 +167,8 @@ async function resetToken(email) {
 
 let created = false;
 try {
-  const { post_id: postId, draft_id: draftId, hidden_id: hiddenId, reason_id: reasonId } =
+  const { post_id: postId, draft_id: draftId, hidden_id: hiddenId, reason_id: reasonId,
+    critical_word: criticalWord } =
     fixture("create", { tag, users: Object.values(users) });
   created = true;
   const anonymous = new CookieJar();
@@ -229,6 +230,94 @@ try {
     `/blog/posts/${postId}/e2e-permission-post-${tag}`), 200);
   console.log("PASS: React Router post reads, pagination, likes, and visibility");
 
+  const postBody = { title: `New route post ${tag}`, content: "Disposable content", is_draft: true };
+  status("anonymous post creation", await request(anonymous, "/content/posts", {
+    method: "POST", body: postBody,
+  }), 401);
+  status("cross-origin post creation", await request(jars.author, "/content/posts", {
+    method: "POST", body: postBody, origin: "https://attacker.invalid",
+  }), 403);
+  status("blank post rejected", await request(jars.author, "/content/posts", {
+    method: "POST", body: { ...postBody, title: "   " },
+  }), 400);
+  status("overlong title rejected", await request(jars.author, "/content/posts", {
+    method: "POST", body: { ...postBody, title: "X".repeat(201) },
+  }), 400);
+  const createdPost = await request(jars.author, "/content/posts", {
+    method: "POST", body: postBody,
+  });
+  status("synchronous draft creation", createdPost, 201);
+  assert.equal(createdPost.json.status, "completed");
+  const createdId = createdPost.json.result.post_id;
+  assert.equal(createdPost.json.result.is_draft, true);
+  status("draft exists when creation returns", await request(jars.author, `/content/posts/${createdId}`), 200);
+  status("draft hidden from anonymous", await request(anonymous, `/content/posts/${createdId}`), 401);
+  status("reader cannot update", await request(jars.reader, `/content/posts/${createdId}`, {
+    method: "PUT", body: postBody,
+  }), 403);
+  status("reader cannot delete", await request(jars.reader, `/content/posts/${createdId}`, {
+    method: "DELETE",
+  }), 403);
+  status("invalid color rejected", await request(jars.author, `/content/posts/${createdId}`, {
+    method: "PATCH", body: { accent_color: "not-a-color" },
+  }), 400);
+  const publishedWrite = await request(jars.author, `/content/posts/${createdId}`, {
+    method: "PUT", body: { ...postBody, is_draft: false },
+  });
+  status("synchronous publish", publishedWrite, 200);
+  assert.equal(publishedWrite.json.status, "completed");
+  assert.equal(publishedWrite.json.result.hidden, false);
+  status("published when response returns", await request(anonymous, `/content/posts/${createdId}`), 200);
+  assert.equal(fixture("analysis", { post_id: createdId }).exists, true);
+  const flagged = await request(jars.author, "/content/posts", {
+    method: "POST", body: {
+      title: `Flagged ${tag}`, content: `This contains ${criticalWord} today.`, is_draft: false,
+    },
+  });
+  status("flagged post creation", flagged, 201);
+  const flaggedId = flagged.json.result.post_id;
+  assert.equal(flagged.json.result.hidden, true);
+  status("auto-hidden before response", await request(anonymous, `/content/posts/${flaggedId}`), 401);
+  status("owner reads auto-hidden post", await request(jars.author, `/content/posts/${flaggedId}`), 200);
+  const analysis = fixture("analysis", { post_id: flaggedId });
+  assert.equal(analysis.severity_score, 100);
+  assert.equal(analysis.auto_hidden, true);
+  assert.equal(analysis.action_taken, true);
+  let moderationMail = false;
+  for (let attempt = 0; attempt < 20 && !moderationMail; attempt++) {
+    const listing = await (await fetch(`${mailpit}/api/v1/messages`)).json();
+    moderationMail = listing.messages.some((item) => item.Subject.startsWith("Content Automatically Hidden")
+      && item.To.some((to) => to.Address === users.author.email));
+    if (!moderationMail) await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  assert.ok(moderationMail, "Auto-hidden post notice did not reach Mailpit");
+  status("author deletes auto-hidden post", await request(jars.author, `/content/posts/${flaggedId}`, {
+    method: "DELETE",
+  }), 200);
+  status("deleted post gone when response returns", await request(jars.author, `/content/posts/${flaggedId}`), 404);
+  assert.equal(fixture("analysis", { post_id: flaggedId }).exists, false);
+  const flaggedUpdate = await request(jars.author, `/content/posts/${createdId}`, {
+    method: "PATCH", body: { content: `Now contains ${criticalWord} today.` },
+  });
+  status("critical edit auto-hidden", flaggedUpdate, 200);
+  assert.equal(flaggedUpdate.json.result.hidden, true);
+  status("edited post hidden before response", await request(anonymous, `/content/posts/${createdId}`), 401);
+  assert.equal(fixture("analysis", { post_id: createdId }).auto_hidden, true);
+  status("staff deletes another author's post", await request(jars.staff, `/content/posts/${createdId}`, {
+    method: "DELETE",
+  }), 200);
+  status("staff-deleted post gone", await request(anonymous, `/content/posts/${createdId}`), 404);
+  fixture("activate_python_regex", { tag });
+  const countBeforeBlocked = (await request(anonymous,
+    `/content/posts?author=${users.author.username}`)).json.count;
+  status("unsupported active regex fails closed", await request(jars.author, "/content/posts", {
+    method: "POST", body: { ...postBody, title: `Blocked ${tag}`, is_draft: false },
+  }), 503);
+  assert.equal((await request(anonymous,
+    `/content/posts?author=${users.author.username}`)).json.count, countBeforeBlocked);
+  fixture("deactivate_python_regex", { tag });
+  console.log("PASS: React Router post writes, validation, permissions, and immediate moderation");
+
   const noCsrf = await request(jars.author, "/api/blog/posts/", {
     method: "POST", body: { title: `CSRF probe ${tag}`, content: "Body", is_draft: true },
   });
@@ -273,10 +362,15 @@ try {
   fixture("set_staff", { username: users.reader.username, value: true });
   status("promoted reader reports", await request(jars.reader, "/reports"), 200);
   status("promoted reader private post", await request(jars.reader, `/content/posts/${draftId}`), 200);
+  status("promoted reader edits another author's draft", await request(jars.reader,
+    `/content/posts/${draftId}`, { method: "PATCH", body: { title: `Promoted edit ${tag}` } }), 200);
   assert.equal((await request(jars.reader, "/api/users/me/")).json.is_staff, true);
   fixture("set_staff", { username: users.reader.username, value: false });
   status("demoted reader reports", await request(jars.reader, "/reports"), 403);
   status("demoted reader private post", await request(jars.reader, `/content/posts/${draftId}`), 403);
+  status("demoted reader cannot edit draft", await request(jars.reader, `/content/posts/${draftId}`, {
+    method: "PATCH", body: { title: "Denied again" },
+  }), 403);
   assert.equal((await request(jars.reader, "/api/users/me/")).json.is_staff, false);
   console.log("PASS: staff changes take effect on existing sessions");
 
@@ -287,6 +381,9 @@ try {
   status("deactivated HTTP profile", await request(jars.author, "/api/users/me/"), 401);
   status("deactivated page", await request(jars.author, "/settings"), 302);
   status("deactivated private post", await request(jars.author, `/content/posts/${draftId}`), 401);
+  status("deactivated post write", await request(jars.author, `/content/posts/${draftId}`, {
+    method: "PATCH", body: { title: "Denied after deactivation" },
+  }), 401);
   await socket(jars.author, 4001);
   assert.equal(await heldSocketClosed, 4001, "an already-open socket must close after deactivation");
   status("deactivated sign-in", await authRequest(new CookieJar(), "/api/better-auth/sign-in/username", {

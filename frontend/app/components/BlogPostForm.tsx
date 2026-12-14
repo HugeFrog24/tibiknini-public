@@ -38,7 +38,7 @@ const StyledBox = styled(Box)(({ theme }) => ({
 
 const BlogPostForm: React.FC<BlogPostFormProps> = ({ previousPath, initialPost }) => {
     const navigate = useNavigate();
-    const { fetchBlogPost, createBlogPost, updateBlogPost, pollTaskCompletion } = useBlogPost();
+    const { fetchBlogPost, createBlogPost, updateBlogPost } = useBlogPost();
     const { postId } = useParams();
     const { user } = useContext(UserContext);
 
@@ -48,9 +48,8 @@ const BlogPostForm: React.FC<BlogPostFormProps> = ({ previousPath, initialPost }
     const [content, setContent] = useState(initialPost?.content ?? "");
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [processingStatus, setProcessingStatus] = useState<string>('');
-    const [taskId, setTaskId] = useState<string>('');
 
-    const isAdminEditingOthersPost = user?.is_staff && post?.author?.id !== user?.id;
+    const isAdminEditingOthersPost = Boolean(post && user?.is_staff && post.author.id !== user.id);
 
     const handleToggleDraft = () => setIsDraft(!isDraft);
 
@@ -75,24 +74,7 @@ const BlogPostForm: React.FC<BlogPostFormProps> = ({ previousPath, initialPost }
             if (!postId) {
                 // Creating new post
                 setProcessingStatus('Submitting post...');
-                const taskResponse = await createBlogPost(postData);
-                setTaskId(taskResponse.task_id);
-                setProcessingStatus('Processing post creation...');
-                
-                // Poll for completion
-                const completedPost = await pollTaskCompletion(
-                    taskResponse.task_id,
-                    'create',
-                    undefined,
-                    (status) => {
-                        setProcessingStatus(
-                            status === 'processing' ? 'Creating post...' :
-                            status === 'completed' ? 'Post created successfully!' :
-                            status === 'failed' ? 'Post creation failed' :
-                            'Processing...'
-                        );
-                    }
-                ) as BlogPost;
+                const completedPost = await createBlogPost(postData);
                 
                 const slug = slugify(completedPost.title, {
                     lower: true,
@@ -102,28 +84,11 @@ const BlogPostForm: React.FC<BlogPostFormProps> = ({ previousPath, initialPost }
                 });
                 
                 toast.success(TOAST_MESSAGES.POST.CREATE_SUCCESS);
-                navigate(`/blog/posts/${completedPost.id}/${slug}`);
+                navigate(`/blog/posts/${completedPost.post_id}/${slug}`);
             } else {
                 // Updating existing post
                 setProcessingStatus('Submitting update...');
-                const taskResponse = await updateBlogPost(Number(postId), postData);
-                setTaskId(taskResponse.task_id);
-                setProcessingStatus('Processing post update...');
-                
-                // Poll for completion
-                const updatedPost = await pollTaskCompletion(
-                    taskResponse.task_id,
-                    'update',
-                    Number(postId),
-                    (status) => {
-                        setProcessingStatus(
-                            status === 'processing' ? 'Updating post...' :
-                            status === 'completed' ? 'Post updated successfully!' :
-                            status === 'failed' ? 'Post update failed' :
-                            'Processing...'
-                        );
-                    }
-                ) as BlogPost;
+                const updatedPost = await updateBlogPost(Number(postId), postData);
                 
                 const slug = slugify(updatedPost.title, {
                     lower: true,
@@ -138,11 +103,10 @@ const BlogPostForm: React.FC<BlogPostFormProps> = ({ previousPath, initialPost }
         } catch (error) {
             console.error("Error saving post:", error);
             const errorMessage = !postId ? TOAST_MESSAGES.POST.CREATE_ERROR : TOAST_MESSAGES.POST.UPDATE_ERROR;
-            toast.error(errorMessage);
+            toast.error(error instanceof Error ? error.message : errorMessage);
         } finally {
             setIsSubmitting(false);
             setProcessingStatus('');
-            setTaskId('');
         }
     };
 
@@ -230,11 +194,6 @@ const BlogPostForm: React.FC<BlogPostFormProps> = ({ previousPath, initialPost }
                             variant="outlined"
                             size="small"
                         />
-                        {taskId && (
-                            <Typography variant="caption" color="text.secondary">
-                                Task ID: {taskId.substring(0, 8)}...
-                            </Typography>
-                        )}
                     </Box>
                     <LinearProgress />
                 </Box>

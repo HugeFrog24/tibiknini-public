@@ -7,11 +7,12 @@ from pathlib import Path
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.contrib.contenttypes.models import ContentType
 from django.conf import settings
 from django.db import connection, transaction
 
 from blog.models import BlogPost, Like
-from moderation.models import ContentReport, ReportReason
+from moderation.models import BadWord, ContentAnalysisResult, ContentReport, ReportReason
 
 
 data = json.load(sys.stdin)
@@ -62,10 +63,38 @@ if action == "create":
         )
         Like.objects.create(user=users["reader"], post=post)
         reason = ReportReason.objects.create(name=f"E2E reason {data['tag']}")
+        critical_word = f"e2ecritical{data['tag']}"
+        BadWord.objects.create(
+            word=critical_word, severity="critical", is_active=True,
+            description="Disposable post moderation rule",
+        )
     print("E2E_JSON=" + json.dumps({
         "post_id": post.id, "draft_id": draft.id, "hidden_id": hidden.id,
-        "reason_id": reason.id,
+        "reason_id": reason.id, "critical_word": critical_word,
     }))
+
+elif action == "analysis":
+    result = ContentAnalysisResult.objects.filter(
+        content_type=ContentType.objects.get_for_model(BlogPost),
+        object_id=data["post_id"],
+    ).order_by("-id").first()
+    print("E2E_JSON=" + json.dumps({
+        "exists": result is not None,
+        "severity_score": result.severity_score if result else None,
+        "auto_hidden": result.auto_hidden if result else None,
+        "action_taken": result.action_taken if result else None,
+    }))
+
+elif action == "activate_python_regex":
+    BadWord.objects.create(
+        word=f"(?P<legacy>{data['tag']})", severity="high", is_active=True,
+        is_regex=True, description="Disposable Python-only regex",
+    )
+    print("E2E_JSON=" + json.dumps({"active": True}))
+
+elif action == "deactivate_python_regex":
+    BadWord.objects.filter(word=f"(?P<legacy>{data['tag']})").delete()
+    print("E2E_JSON=" + json.dumps({"active": False}))
 
 elif action == "set_staff":
     user = User.objects.get(username=data["username"])
@@ -98,6 +127,13 @@ elif action == "snapshot":
 elif action == "cleanup":
     reason_name = f"E2E reason {data['tag']}"
     ContentReport.objects.filter(reason__name=reason_name).delete()
+    post_ids = list(BlogPost.objects.filter(
+        author__username__in=data["usernames"]
+    ).values_list("id", flat=True))
+    ContentAnalysisResult.objects.filter(
+        content_type=ContentType.objects.get_for_model(BlogPost),
+        object_id__in=post_ids,
+    ).delete()
     for username in data["usernames"]:
         with transaction.atomic():
             user = User.objects.select_for_update().filter(username=username).first()
@@ -107,6 +143,8 @@ elif action == "cleanup":
                 cursor.execute('DELETE FROM "user" WHERE id = %s', [str(user.uuid)])
             user.delete()
     ReportReason.objects.filter(name=reason_name).delete()
+    BadWord.objects.filter(word=f"e2ecritical{data['tag']}").delete()
+    BadWord.objects.filter(word=f"(?P<legacy>{data['tag']})").delete()
     print("E2E_JSON=" + json.dumps({"cleaned": True}))
 
 else:

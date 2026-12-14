@@ -19,12 +19,10 @@ archived public posts matched the Django serializer on content, dates, tags,
 likes, and media paths after URL normalization. The tests used a local DNS
 override; no request reached the live domain.
 
-Django still owns post creation, editing, deletion, comments, likes, moderation,
-and the setup-status gate. The editor's writes still use Celery task receipts.
-The next content slice should move one write workflow with its authorization,
-validation, moderation, and completion behavior before removing the matching
-Django endpoint. Keep the older read APIs available until remaining callers
-have moved.
+Post creation, editing, and deletion now use React Router actions; see
+`docs/content-write-cutover.md`. Django still owns comments, likes, other
+moderation workflows, and the setup-status gate. Keep the older read APIs
+available until remaining callers have moved.
 
 Upstream guidance: [React Router resource routes](https://reactrouter.com/how-to/resource-routes),
 [server loaders](https://reactrouter.com/start/framework/data-loading), and

@@ -40,7 +40,7 @@ import { toast } from "react-toastify";
 interface Author {
     id: number;
     username: string;
-    profile_picture?: string;
+    image: string | null;
 }
 
 export interface BlogPost {
@@ -71,7 +71,7 @@ export default function BlogPostDetail({ post, comments = [], reportReasons = []
     const fetcher = useFetcher();
     const actionData = useActionData() as { success?: boolean; error?: string; report?: any } | undefined;
     const { user, isAuthenticated } = React.useContext<UserContextType>(UserContext);
-    const { deleteBlogPost, pollTaskCompletion } = useBlogPost();
+    const { deleteBlogPost } = useBlogPost();
     const [likesCount, setLikesCount] = React.useState(post.likes_count);
     const [isLiked, setIsLiked] = React.useState(post.is_liked);
     const [isDeleting, setIsDeleting] = React.useState(false);
@@ -122,19 +122,7 @@ export default function BlogPostDetail({ post, comments = [], reportReasons = []
         setIsDeleting(true);
         
         try {
-            // Start async deletion
-            const taskResponse = await deleteBlogPost(post.id);
-            
-            // Poll for completion
-            await pollTaskCompletion(
-                taskResponse.task_id,
-                'delete',
-                post.id,
-                (status) => {
-                    // Optional: You could show status updates here
-                    console.log(`Deletion status: ${status}`);
-                }
-            );
+            await deleteBlogPost(post.id);
             
             // Navigate to blog list on successful deletion
             navigate('/blog', {
@@ -238,7 +226,7 @@ export default function BlogPostDetail({ post, comments = [], reportReasons = []
                         }}
                     >
                         <Avatar 
-                            src={post.author?.profile_picture} 
+                            src={post.author?.image || undefined}
                             alt={post.author?.username}
                             sx={{ 
                                 width: 48, 
@@ -354,7 +342,7 @@ export default function BlogPostDetail({ post, comments = [], reportReasons = []
                         )}
                     </Box>
 
-                    {isAuthenticated && user?.id === post.author?.id && (
+                    {isAuthenticated && (user?.id === post.author?.id || user?.is_staff) && (
                         <Box sx={{ display: 'flex', gap: 1 }}>
                             <IconButton
                                 onClick={handleEdit}
