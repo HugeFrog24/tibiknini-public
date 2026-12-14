@@ -3,8 +3,7 @@ import { useNavigate } from 'react-router';
 import {
   IconButton,
   Badge,
-  Menu,
-  MenuItem,
+  Popover,
   Typography,
   Box,
   Avatar,
@@ -101,9 +100,10 @@ const NotificationBell: React.FC = () => {
         <IconButton
           color="inherit"
           onClick={handleClick}
-          aria-label="notifications"
+          aria-label={`Notifications, ${unreadCount} unread`}
           aria-controls="notification-menu"
-          aria-haspopup="true"
+          aria-haspopup="dialog"
+          aria-expanded={Boolean(anchorEl)}
         >
           <Badge badgeContent={unreadCount} color="error" max={99}>
             <NotificationsIcon />
@@ -111,7 +111,7 @@ const NotificationBell: React.FC = () => {
         </IconButton>
       </Tooltip>
 
-      <Menu
+      <Popover
         id="notification-menu"
         anchorEl={anchorEl}
         open={Boolean(anchorEl)}
@@ -125,8 +125,11 @@ const NotificationBell: React.FC = () => {
           horizontal: 'right',
         }}
         PaperProps={{
+          role: 'dialog',
+          'aria-label': 'Notifications',
           sx: {
             width: 400,
+            maxWidth: 'calc(100vw - 32px)',
             maxHeight: 500,
             overflow: 'auto'
           }
@@ -141,13 +144,13 @@ const NotificationBell: React.FC = () => {
             <Box>
               {unreadCount > 0 && (
                 <Tooltip title="Mark all as read">
-                  <IconButton size="small" onClick={handleMarkAllRead}>
+                  <IconButton size="small" onClick={handleMarkAllRead} aria-label="Mark all as read">
                     <MarkEmailReadIcon fontSize="small" />
                   </IconButton>
                 </Tooltip>
               )}
               <Tooltip title="Clear read notifications">
-                <IconButton size="small" onClick={handleClearRead}>
+                <IconButton size="small" onClick={handleClearRead} aria-label="Clear read notifications">
                   <ClearIcon fontSize="small" />
                 </IconButton>
               </Tooltip>
@@ -172,18 +175,14 @@ const NotificationBell: React.FC = () => {
         {!isLoading && notifications.length > 0 ? (
           notifications.map((notification, index) => (
             <React.Fragment key={notification.id}>
-              <MenuItem
-                onClick={() => handleNotificationClick(notification)}
-                sx={{
-                  py: 1.5,
-                  px: 2,
-                  alignItems: 'flex-start',
-                  backgroundColor: notification.is_read ? 'transparent' : 'action.hover',
-                  '&:hover': {
-                    backgroundColor: 'action.selected'
-                  }
-                }}
-              >
+              <Box sx={{ display: 'flex', alignItems: 'center',
+                backgroundColor: notification.is_read ? 'transparent' : 'action.hover' }}>
+                <Button
+                  onClick={() => handleNotificationClick(notification)}
+                  sx={{ flex: 1, minWidth: 0, py: 1.5, px: 2, alignItems: 'flex-start',
+                    justifyContent: 'flex-start', textAlign: 'left', textTransform: 'none',
+                    color: 'text.primary' }}
+                >
                 <Box sx={{ display: 'flex', width: '100%', alignItems: 'flex-start' }}>
                   {/* Notification icon/avatar */}
                   <Box sx={{ mr: 1.5, mt: 0.5 }}>
@@ -237,29 +236,22 @@ const NotificationBell: React.FC = () => {
                         {notification.time_since}
                       </Typography>
                       
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                        {!notification.is_read && (
-                          <Chip
-                            label="New"
-                            size="small"
-                            color="primary"
-                            sx={{ height: 16, fontSize: '0.6rem' }}
-                          />
-                        )}
-                        <Tooltip title="Delete notification">
-                          <IconButton
-                            size="small"
-                            onClick={(e) => handleDeleteNotification(notification.id, e)}
-                            sx={{ opacity: 0.7, '&:hover': { opacity: 1 } }}
-                          >
-                            <DeleteIcon fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                      </Box>
+                      {!notification.is_read && (
+                        <Chip label="New" size="small" color="primary"
+                          sx={{ height: 16, fontSize: '0.6rem' }} />
+                      )}
                     </Box>
                   </Box>
                 </Box>
-              </MenuItem>
+                </Button>
+                <Tooltip title="Delete notification">
+                  <IconButton size="small" onClick={(e) => handleDeleteNotification(notification.id, e)}
+                    aria-label={`Delete notification: ${notification.title}`}
+                    sx={{ mr: 1, opacity: 0.7, '&:hover': { opacity: 1 } }}>
+                    <DeleteIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+              </Box>
               {index < notifications.length - 1 && <Divider />}
             </React.Fragment>
           ))
@@ -287,7 +279,7 @@ const NotificationBell: React.FC = () => {
             </Box>
           </>
         )}
-      </Menu>
+      </Popover>
     </>
   );
 };

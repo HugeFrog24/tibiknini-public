@@ -39,9 +39,6 @@ const StyledBox = styled(Box)(({ theme }) => ({
     '& .MuiTextField-root': {
         marginBottom: theme.spacing(2),
     },
-    '& .MuiButton-root': {
-        marginLeft: theme.spacing(1),
-    },
 }));
 
 const BlogPostForm: React.FC<BlogPostFormProps> = ({ previousPath, initialPost }) => {
@@ -197,11 +194,14 @@ const BlogPostForm: React.FC<BlogPostFormProps> = ({ previousPath, initialPost }
 
     return (
         <StyledBox>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+            <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' },
+                justifyContent: 'space-between', alignItems: { xs: 'stretch', sm: 'center' },
+                gap: 1, mb: 2 }}>
                 <Typography variant="h5" sx={{ fontWeight: 'bold' }}>
                     {initialPost ? "Edit Post" : "New Post"}
                 </Typography>
-                <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1,
+                    justifyContent: { xs: 'flex-start', sm: 'flex-end' } }}>
                     <FormControlLabel
                         control={
                             <Checkbox
@@ -289,10 +289,11 @@ const BlogPostForm: React.FC<BlogPostFormProps> = ({ previousPath, initialPost }
             <TextField
                 label="Accent color"
                 type="color"
+                sx={{ width: 180 }}
                 value={accentColor}
                 onChange={(e) => setAccentColor(e.target.value)}
                 disabled={isSubmitting}
-                slotProps={{ htmlInput: { 'aria-label': 'Accent color' } }}
+                slotProps={{ inputLabel: { shrink: true }, htmlInput: { 'aria-label': 'Accent color' } }}
             />
             <Box sx={{ mb: 2 }}>
                 <Typography variant="subtitle1" sx={{ mb: 1 }}>Cover image</Typography>

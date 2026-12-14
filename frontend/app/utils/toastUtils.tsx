@@ -32,8 +32,12 @@ const ToastComponent: React.FC<ToastComponentProps> = ({ message, type, options,
         <Snackbar
             open={true}
             autoHideDuration={options.autoHideDuration}
+            transitionDuration={0}
             onClose={onClose}
             anchorOrigin={options.anchorOrigin}
+            sx={options.anchorOrigin.vertical === 'top'
+                ? { top: { xs: 64, sm: 72 } }
+                : undefined}
         >
             <Alert 
                 onClose={onClose} 

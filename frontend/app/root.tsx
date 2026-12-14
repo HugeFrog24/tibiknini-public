@@ -8,7 +8,6 @@ import {
   type MetaFunction,
 } from 'react-router';
 import { getPublicSiteInfo } from "./setup/setup-config.server";
-import { CssBaseline } from '@mui/material';
 import ErrorShell from './components/ErrorShell';
 import ErrorComponent from './components/ErrorComponent';
 
@@ -49,7 +48,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <Links />
       </head>
       <body>
-        <CssBaseline />
         {children}
         <ScrollRestoration />
         <Scripts />

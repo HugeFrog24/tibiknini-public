@@ -79,6 +79,7 @@ export const PasswordField: React.FC<PasswordFieldProps> = ({
             {showStrengthMeter && password && (
                 <Box sx={{ mt: 1 }}>
                     <LinearProgress
+                        aria-hidden="true"
                         variant="determinate"
                         value={strength}
                         sx={{
@@ -93,7 +94,7 @@ export const PasswordField: React.FC<PasswordFieldProps> = ({
                     <Typography
                         variant="caption"
                         sx={{
-                            color: getStrengthColor(strength),
+                            color: 'text.secondary',
                             mt: 0.5,
                             display: 'block'
                         }}

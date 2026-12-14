@@ -94,33 +94,27 @@ const NavigationBar: React.FC<NavigationBarProps> = ({ toggleDarkMode, siteTitle
   ];
 
   const renderNavLinks = () => (
-    <Box sx={{ display: { xs: 'none', sm: 'flex' } }}>
+    <Box sx={{ display: { xs: 'none', lg: 'flex' } }}>
       {navItems.map((item) => (
-        <Link
+        <Button
           key={item.path}
+          component={Link}
           to={item.path}
-          style={{
-            textDecoration: 'none',
-            color: 'inherit',
-            backgroundColor: location.pathname === item.path ? 'rgba(255, 255, 255, 0.1)' : 'transparent'
+          color="inherit"
+          aria-current={location.pathname === item.path ? 'page' : undefined}
+          sx={{
+            px: 2,
+            py: 1,
+            display: 'flex',
+            alignItems: 'center',
+            ...(location.pathname === item.path && {
+              backgroundColor: 'rgba(0, 0, 0, 0.12)'
+            })
           }}
         >
-          <Button
-            color="inherit"
-            sx={{
-              px: 2,
-              py: 1,
-              display: 'flex',
-              alignItems: 'center',
-              ...(location.pathname === item.path && {
-                backgroundColor: 'rgba(255, 255, 255, 0.1)'
-              })
-            }}
-          >
-            {item.icon}
-            <Typography variant="button" sx={{ ml: 1 }}>{item.label}</Typography>
-          </Button>
-        </Link>
+          {item.icon}
+          <Typography variant="button" sx={{ ml: 1 }}>{item.label}</Typography>
+        </Button>
       ))}
     </Box>
   );
@@ -129,7 +123,9 @@ const NavigationBar: React.FC<NavigationBarProps> = ({ toggleDarkMode, siteTitle
     <Box sx={{ display: 'flex', alignItems: 'center' }}>
       {isAuthenticated && user ? (
         <>
-          <IconButton onClick={toggleDarkMode} color="inherit">
+          <IconButton onClick={toggleDarkMode} color="inherit"
+            aria-label={theme.palette.mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            aria-pressed={theme.palette.mode === 'dark'}>
             {theme.palette.mode === 'dark' ? <Brightness7Icon /> : <Brightness4Icon />}
           </IconButton>
           <NotificationBell />
@@ -224,31 +220,26 @@ const NavigationBar: React.FC<NavigationBarProps> = ({ toggleDarkMode, siteTitle
       <List>
         {navItems.map((item) => (
           <ListItem key={item.path} disablePadding>
-            <Link
+            <Button
+              component={Link}
               to={item.path}
-              style={{
-                textDecoration: 'none',
-                color: 'inherit',
-                width: '100%'
+              color="inherit"
+              fullWidth
+              aria-current={location.pathname === item.path ? 'page' : undefined}
+              sx={{
+                justifyContent: 'flex-start',
+                px: 3,
+                py: 1,
+                ...(location.pathname === item.path && {
+                  backgroundColor: 'rgba(0, 0, 0, 0.12)'
+                })
               }}
             >
-              <Button
-                fullWidth
-                sx={{
-                  justifyContent: 'flex-start',
-                  px: 3,
-                  py: 1,
-                  ...(location.pathname === item.path && {
-                    backgroundColor: 'rgba(255, 255, 255, 0.1)'
-                  })
-                }}
-              >
-                <ListItemIcon sx={{ minWidth: 40 }}>
-                  {item.icon}
-                </ListItemIcon>
-                <ListItemText primary={item.label} />
-              </Button>
-            </Link>
+              <ListItemIcon sx={{ minWidth: 40 }}>
+                {item.icon}
+              </ListItemIcon>
+              <ListItemText primary={item.label} />
+            </Button>
           </ListItem>
         ))}
       </List>
@@ -262,10 +253,11 @@ const NavigationBar: React.FC<NavigationBarProps> = ({ toggleDarkMode, siteTitle
           <Box sx={{ display: 'flex', alignItems: 'center' }}>
             <IconButton
               color="inherit"
-              aria-label="open drawer"
+              aria-label="Open navigation menu"
+              aria-expanded={mobileOpen}
               edge="start"
               onClick={handleDrawerToggle}
-              sx={{ mr: 2, display: { sm: 'none' } }}
+              sx={{ mr: 2, display: { lg: 'none' } }}
             >
               <MenuIcon />
             </IconButton>
@@ -286,7 +278,7 @@ const NavigationBar: React.FC<NavigationBarProps> = ({ toggleDarkMode, siteTitle
             keepMounted: true,
           }}
           sx={{
-            display: { xs: 'block', sm: 'none' },
+            display: { xs: 'block', lg: 'none' },
             '& .MuiDrawer-paper': { boxSizing: 'border-box', width: 250 },
           }}
         >
