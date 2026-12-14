@@ -324,6 +324,7 @@ services:
       context: .
       dockerfile: postgres/Dockerfile
     profiles: ["prod"]
+    stop_grace_period: 2m
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -402,6 +403,7 @@ services:
   postgres-dev:
     image: postgres:15-alpine
     profiles: ["dev"]
+    stop_grace_period: 2m
     environment:
       POSTGRES_DB: tibiknini_dev
       POSTGRES_USER: tibiknini_dev
@@ -420,7 +422,7 @@ services:
     image: axllent/mailpit:latest
     profiles: ["dev"]
     environment:
-      MP_DATA_FILE: /data/mailpit.db
+      MP_DATABASE: /data/mailpit.db
     ports:
       - "127.0.0.1:${DEV_MAIL_PORT:-8025}:8025"
     volumes:

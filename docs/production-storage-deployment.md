@@ -118,8 +118,14 @@ and preserve `backend.env` and `better-auth-secret` if present.
 2. Stop writes, then gracefully stop the **old** Compose project using its
    saved Compose file(s) and project name, for example
    `docker compose -f OLD_COMPOSE_FILE -p PROJECT down` **without `-v`**.
-   Confirm PostgreSQL and Redis are stopped. Keep all old named volumes
-   untouched.
+   Give its PostgreSQL service at least 120 seconds to stop before copying
+   the physical data directory. Confirm PostgreSQL and Redis are stopped, and
+   inspect PostgreSQL's control file with `pg_controldata`: the database
+   cluster state must be `shut down`. A stopped container can still leave the
+   cluster in `shutting down` state if the stop timeout expired. If so, restart
+   the old database under the write freeze, let recovery finish, and stop it
+   with a longer grace period before checking again. Keep all old named
+   volumes untouched.
 3. Create the five destination directories as above. Verify each destination
    is empty. Copy the stopped PostgreSQL 15 data directory and media files to
    the host bind directories, preserving ownership and modes. The source
@@ -190,6 +196,7 @@ initialized PostgreSQL with a throwaway password; a network connection with
 that password succeeded and a wrong password failed. The rehearsal used a separate
 Compose project and task-workspace host path; it did not touch an active host.
 
-References: [Docker bind mounts](https://docs.docker.com/engine/storage/bind-mounts/),
+References: [PostgreSQL 15 file-level backup](https://www.postgresql.org/docs/15/backup-file/),
+[Docker bind mounts](https://docs.docker.com/engine/storage/bind-mounts/),
 [volume backup and migration](https://docs.docker.com/engine/storage/volumes/#back-up-restore-or-migrate-data-volumes),
 and [Compose startup dependencies](https://docs.docker.com/reference/compose-file/services/#depends_on).

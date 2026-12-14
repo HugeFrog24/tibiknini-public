@@ -53,6 +53,8 @@ bind root was rejected before Compose could change its mounts.
 
 This run does not replay the September archive or prove a public host's DNS,
 trusted TLS, firewall, external SMTP, or host backup and restore. The
+separate [cold bind-root restore rehearsal](bind-restore-rehearsal.md) tests a
+completed local installation against a second marked root. The
 production-image auth limiter rehearsal in `better-auth-cutover.md` retains
 the strict post-restart 429 assertion; a Vite dev restart can outlast the
 short login window, so this gate checks its stored count across that restart.
