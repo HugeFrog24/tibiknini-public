@@ -25,8 +25,8 @@ remain available to historical clients. Its inbox and preference writes return
 changing data; inspect a persistent Redis queue before restarting workers
 after a restore. React Router now creates the active follow and security
 notices; the Node worker delivers their email. See
-`docs/mail-notification-cutover.md`. Django admin shows
-notifications and preferences read-only. The legacy actor serializer also
+`docs/mail-notification-cutover.md`. Superusers inspect notification and
+preference records under `/manage/records`. The legacy actor serializer also
 reads the image from the actor's profile, matching the Django schema.
 
 On the disposable development stack, run

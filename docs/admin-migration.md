@@ -1,40 +1,54 @@
 # Administration migration
 
 Superusers can use `/manage` for user identity, access flags, bio, account
-creation, and password changes; tag names and colors; comment visibility and
-pinning; moderation rules; and manual post reanalysis. These actions run in
+creation, password changes, profile images, and confirmed account deletion;
+tag names and colors; comment visibility and pinning; moderation rules and
+the bundled default-rule import; and manual post reanalysis. These actions run in
 React Router against the existing tables. User identity changes update both
 the legacy and Better Auth rows in one PostgreSQL transaction. Access loss,
 identity changes, and admin password changes revoke affected sessions. Each
 write checks current superuser status in the transaction and records an entry
-in `django_admin_log` for compatibility with archived data. The existing
-Reports, Contact inbox, and Site settings screens remain linked from `/manage`.
+in `django_admin_log` for compatibility with archived data. Archived posts,
+likes, follows, profiles, notifications, preferences, warnings, moderation
+actions, content analyses, admin audit entries, legacy groups, and the five
+`django-celery-beat` schedule types have read-only list and detail views under
+`/manage/records`. User detail also shows legacy terms acceptance, password
+change state, groups, and direct Django permissions. These old permissions do
+not grant access in React Router. The existing Reports, Contact inbox, and Site
+settings screens remain linked from `/manage`. `/manage/maintenance` shows
+recent moderation counts, the current Node mail queue, and preserved records
+that the former Django cleanup tasks would have purged.
 
 During `BETTER_AUTH_CUTOVER`, Django admin no longer allows writes to users,
-tags, or comments. Development Nginx still exposes `/admin/` for the remaining
-legacy screens, so the new hub uses `/manage`. Production Nginx does not expose
-Django admin. Remove the development proxy only after the remaining views are
-replaced.
+profiles, tags, or comments. The Django admin URL and development Nginx proxy
+have been removed. `/admin` and `/admin/*` redirect to `/manage`; its screens
+require a live Better Auth superuser. Production Nginx already sent those
+paths to React Router.
 
-Remaining work for this part of Django retirement:
+Remaining work for Django runtime retirement:
 
-- Add superuser inspection of archived posts, likes, follows, notifications,
-  preferences, warnings, moderation actions, and the admin audit trail.
-- Decide whether superusers need profile image replacement and hard deletion;
-  the current screen supports bio edits and deactivation. Profile images and
-  self deletion already have React Router paths.
-- Replace or explicitly retire the remaining scheduled Django maintenance
-  tasks, then inspect any restored Redis queue before removing Celery.
-- Verify this admin batch on an isolated replay of the archived backup.
+- Audit old Celery maintenance tasks and a restored Redis queue before
+  removing the Django worker and beat containers. The restored September
+  database has no custom periodic tasks; the current development database has
+  only Celery's built-in `celery.backend_cleanup` schedule. The web rule editor,
+  default-rule import, and manual post reanalysis replace `load_bad_words` and
+  `analyze_existing_content` workflows. Historical notifications and moderation
+  actions remain preserved pending an explicit retention policy.
 
 On the disposable development stack, `scripts/e2e_admin_content_browser.mjs`
 covered tag CRUD and reuse, comment pinning/hiding, rule create/deactivate,
-post reanalysis, staff denial, and browser errors. The companion
+post reanalysis, all 16 archive inspection types and details, staff denial,
+`/admin/` redirection, and browser errors. The companion
 `scripts/e2e_admin_users_browser.mjs` covered create, synchronized identity,
-role changes, session revocation, password replacement, and self-lockout
-prevention. Typecheck and production frontend build passed. Django's system
-check and a direct permission probe confirmed that the retired Django admin
-writes are blocked.
+role changes, session revocation, profile image upload/removal, password
+replacement, confirmed hard deletion, and self-lockout prevention. The
+`scripts/e2e_admin_replay_browser.mjs` rehearsal passed on the isolated
+September backup clone with three original users and ten posts: CAPTCHA
+recovery, Better Auth import, admin and archive routes, and a tag write. Its
+cleanup restored the original user, post, and CAPTCHA state. Typecheck and the
+production frontend build passed. Django's
+system check and a direct permission probe confirmed that the retired Django
+admin writes are blocked, and `/admin/` now returns 404 from Django directly.
 
 Upstream guidance: [React Router protected loaders and actions](https://reactrouter.com/start/framework/data-loading),
 [route actions](https://reactrouter.com/start/framework/actions),

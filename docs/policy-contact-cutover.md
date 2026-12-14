@@ -11,8 +11,8 @@ A superuser can edit either policy from Settings. The editor saves to the
 existing table, increments `version`, and requires the version it loaded; a
 stale editor receives `409`. The stored Markdown retains `{SITE_NAME}` so later
 site title changes still appear. The old Django policy reads remain for
-historical clients, but Django admin policy edits are disabled during the
-Better Auth cutover.
+historical clients. The Django admin route has been removed; policy editing
+is available in the unified Settings screen.
 
 The contact action validates and stores submissions in the existing
 `site_messages_contactmessage` table. It accepts up to two successful messages
@@ -28,8 +28,8 @@ sends a notice to the configured sender address, with the visitor in Reply-To,
 and a copy to the visitor. If SMTP was skipped or delivery fails, the jobs
 retry and the message remains available in `/contact/inbox`. That inbox lets a
 superuser filter and search open or closed messages, and close or reopen them. The old
-Django contact POST returns `410`, and Django admin contact edits are disabled
-during cutover. Saving a policy version now queues notices to active users;
+Django contact POST returns `410`; contact review is available in the unified
+inbox. Saving a policy version now queues notices to active users;
 see `docs/mail-notification-cutover.md`.
 
 ## Rehearsal

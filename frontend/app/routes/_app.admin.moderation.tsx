@@ -5,7 +5,7 @@ import { data, Form, Link, useActionData, useLoaderData,
 import { requireSameOrigin } from "../auth/account.server";
 import { requireSuperuser } from "../auth/route-permissions.server";
 import { readAdminForm } from "../content/admin-content.server";
-import { AdminRuleInputError, listAdminRules, reanalyzeAdminBatch,
+import { AdminRuleInputError, importDefaultAdminRules, listAdminRules, reanalyzeAdminBatch,
   reanalyzeAdminPost, saveAdminRule } from "../content/admin-moderation.server";
 import type { Route } from "./+types/_app.admin.moderation";
 
@@ -50,6 +50,11 @@ export async function action({ request }: ActionFunctionArgs) {
       return data({ success: `${result.processed} posts reanalyzed; ${result.hidden} met the auto-hide threshold.`,
         error: "", nextAfter: result.next_after }, { headers: { "cache-control": "no-store" } });
     }
+    if (intent === "import-defaults") {
+      const result = await importDefaultAdminRules(request);
+      return data({ success: `${result.imported} default rules imported; ${result.skipped} already present.`,
+        error: "", nextAfter: null as number | null }, { headers: { "cache-control": "no-store" } });
+    }
     throw new AdminRuleInputError({ intent: "Choose an action" });
   } catch (error) {
     if (error instanceof AdminRuleInputError) return data({ success: "", error: Object.values(error.fields).join("; "),
@@ -91,6 +96,17 @@ export default function AdminModeration() {
         </Stack>
         <Box><Button type="submit" name="intent" value="create" variant="contained">Add rule</Button></Box>
       </Stack></Form>
+    </CardContent></Card>
+    <Card sx={{ mb: 3 }}><CardContent><Typography variant="h6" gutterBottom>Default rules</Typography>
+      <Typography color="text.secondary" sx={{ mb: 2 }}>
+        Import the bundled default moderation rules. Existing rules are left as they are; newly imported active rules
+        apply to future publishing. Run reanalysis below if you want to check older posts.
+      </Typography>
+      <Form method="post" action="/manage/moderation" onSubmit={(event) => {
+        if (!window.confirm("Import the bundled active moderation rules?")) event.preventDefault();
+      }}>
+        <Button type="submit" name="intent" value="import-defaults" variant="outlined">Import default rules</Button>
+      </Form>
     </CardContent></Card>
     <Stack spacing={2}>
       {rules.map((rule) => <Card key={`${rule.id}:${rule.last_modified_at}`}><CardContent>

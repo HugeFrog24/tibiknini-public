@@ -25,8 +25,8 @@ revalidates the queue after success, with no Celery polling.
 
 The Django review endpoint returns 405 and its retired Celery task returns
 an unsuccessful result without changing data if an old task is found in Redis.
-Django admin keeps reports, reasons, warnings, and audit entries readable but
-disables writes.
+Superusers inspect warnings, moderation actions, and admin audit entries under
+`/manage/records`; reports and reasons remain in their dedicated screens.
 During deployment, stop old workers before exposing the new frontend; inspect
 the persistent Redis queue before restarting any workers. Preserve the Redis
 and PostgreSQL bind mounts. The old Django list and task-status URLs remain

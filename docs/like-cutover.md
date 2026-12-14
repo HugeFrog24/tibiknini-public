@@ -15,8 +15,8 @@ unique `(user_id, post_id)` constraint and `ON CONFLICT DO NOTHING` make
 repeated likes safe; repeated unlikes delete zero rows and still succeed.
 
 The archived `blog_like` table is reused without a schema migration. The old
-Django like URL is removed and Django admin displays likes without add,
-change, delete, or bulk actions. Existing post read routes still report the
+Django like URL is removed and superusers inspect archived likes under
+`/manage/records/likes`. Existing post read routes still report the
 stored count and viewer state. Comment reads and writes have since moved to
 React Router; see `docs/comment-read-cutover.md` and
 `docs/comment-write-cutover.md`.

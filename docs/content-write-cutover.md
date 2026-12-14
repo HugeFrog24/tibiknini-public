@@ -6,8 +6,8 @@ The web editor now writes posts through React Router resource actions at
 single PostgreSQL client for each transaction. Django's old post list and
 detail URLs remain readable, but `POST`, `PUT`, `PATCH`, and `DELETE` there
 return 405. Existing Celery task-status URLs remain readable for previously
-issued receipts. The Django admin keeps post list and detail pages for
-inspection, while post add, change, delete, and bulk actions are disabled.
+issued receipts. Superusers inspect archived posts under
+`/manage/records/posts`. The Django admin URL has since been removed.
 No content schema migration is required for the archived SQL
 backup; the Better Auth initializer adds a small post-create receipt table
 after restore.

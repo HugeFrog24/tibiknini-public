@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -55,11 +56,12 @@ async function actionResponse(page, button) {
 let created = false;
 let browser;
 try {
-  fixture("create");
+  const seed = fixture("create");
   created = true;
   const readerId = Number(db(`SELECT id FROM users_customuser WHERE username = '${users.reader.username}'`));
+  const authorId = Number(db(`SELECT id FROM users_customuser WHERE username = '${users.author.username}'`));
   const superId = Number(db(`SELECT id FROM users_customuser WHERE username = '${users.superuser.username}'`));
-  assert.ok(readerId && superId);
+  assert.ok(readerId && authorId && superId);
   browser = await chromium.launch({
     headless: true,
     executablePath: process.env.E2E_CHROME_PATH ?? "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
@@ -77,7 +79,7 @@ try {
   await page.getByRole("heading", { name: "Users" }).waitFor();
   await page.goto(`${base}/manage/users/${readerId}`, { waitUntil: "networkidle" });
   await page.getByRole("heading", { name: `Manage ${users.reader.username}` }).waitFor();
-  await page.getByRole("textbox", { name: "Username" }).fill(renamed);
+  await page.getByRole("textbox", { name: "Username", exact: true }).fill(renamed);
   await page.getByRole("textbox", { name: "Email" }).fill(`${renamed}@example.test`);
   await page.getByRole("textbox", { name: "First name" }).fill("Managed");
   await page.getByRole("textbox", { name: "Last name" }).fill("Reader");
@@ -102,6 +104,27 @@ try {
   assert.equal((await actionResponse(page, page.getByRole("button", { name: "Save user" }))).status(), 200);
 
   await page.goto(`${base}/manage/users/${readerId}`, { waitUntil: "networkidle" });
+  await page.locator('input[type="file"][name="image"]').setInputFiles({
+    name: "profile.jpg", mimeType: "image/jpeg",
+    buffer: readFileSync(join(root, "scripts", "fixtures", "editor-cover.jpg")),
+  });
+  const imageUpload = page.waitForResponse((response) => response.url().includes(`/manage/users/${readerId}/image`) &&
+    response.request().method() === "POST");
+  await page.getByRole("button", { name: "Upload image" }).click();
+  assert.equal((await imageUpload).status(), 200);
+  await page.getByRole("button", { name: "Remove image" }).waitFor();
+  const imagePath = db(`SELECT image FROM users_profile WHERE user_id = ${readerId}`);
+  assert.match(imagePath, /profile_pics\/.*\.jpg$/);
+  assert.equal((await context.request.get(`${base}/media/${imagePath}`)).status(), 200);
+  await page.evaluate(() => { window.confirm = () => true; });
+  const imageDelete = page.waitForResponse((response) => response.url().includes(`/manage/users/${readerId}/image`) &&
+    response.request().method() === "DELETE");
+  await page.getByRole("button", { name: "Remove image" }).click();
+  assert.equal((await imageDelete).status(), 200);
+  assert.equal(db(`SELECT image IS NULL FROM users_profile WHERE user_id = ${readerId}`), "t");
+  assert.equal((await context.request.get(`${base}/media/${imagePath}`)).status(), 404);
+
+  await page.goto(`${base}/manage/users/${readerId}`, { waitUntil: "networkidle" });
   await page.getByRole("textbox", { name: "New password", exact: true }).fill(newPassword);
   await page.getByRole("textbox", { name: "Confirm new password" }).fill(newPassword);
   assert.equal((await actionResponse(page, page.getByRole("button", { name: "Set password" }))).status(), 200);
@@ -117,7 +140,7 @@ try {
   assert.equal(db(`SELECT is_superuser FROM users_customuser WHERE id = ${superId}`), "t");
 
   await page.goto(`${base}/manage/users/new`, { waitUntil: "networkidle" });
-  await page.getByRole("textbox", { name: "Username" }).fill(createdName);
+  await page.getByRole("textbox", { name: "Username", exact: true }).fill(createdName);
   await page.getByRole("textbox", { name: "Email" }).fill(`${createdName}@example.test`);
   await page.getByRole("textbox", { name: "First name" }).fill("Created");
   await page.getByRole("textbox", { name: "Last name" }).fill("Member");
@@ -127,8 +150,31 @@ try {
   await page.waitForURL(/\/manage\/users\/\d+$/);
   assert.equal(db(`SELECT count(*) FROM users_customuser WHERE username = '${createdName}'`), "1");
   assert.equal(db(`SELECT count(*) FROM "user" WHERE username = '${createdName}'`), "1");
+  const createdId = Number(db(`SELECT id FROM users_customuser WHERE username = '${createdName}'`));
+  await page.evaluate(() => { window.confirm = () => true; });
+  await page.getByRole("textbox", { name: "Confirm username" }).fill("wrong-name");
+  assert.equal((await actionResponse(page, page.getByRole("button", { name: "Delete account" }))).status(), 400);
+  assert.equal(db(`SELECT count(*) FROM users_customuser WHERE id = ${createdId}`), "1");
+  await page.getByRole("textbox", { name: "Confirm username" }).fill(createdName);
+  await page.evaluate(() => { window.confirm = () => true; });
+  await page.getByRole("button", { name: "Delete account" }).click();
+  await page.waitForURL(/\/manage\/users$/);
+  assert.equal(db(`SELECT count(*) FROM users_customuser WHERE id = ${createdId}`), "0");
+  assert.equal(db(`SELECT count(*) FROM "user" WHERE username = '${createdName}'`), "0");
+  assert.equal(db(`SELECT count(*) FROM django_admin_log WHERE object_id = '${createdId}' AND action_flag = 3`), "1");
+  assert.equal(db(`SELECT count(*) FROM auth_legacy_user_map WHERE legacy_user_id = ${authorId}`), "0");
+  assert.ok(Number(db(`SELECT count(*) FROM blog_blogpost WHERE author_id = ${authorId}`)) > 0);
+  await page.goto(`${base}/manage/users/${authorId}`, { waitUntil: "networkidle" });
+  await page.getByRole("textbox", { name: "Confirm username" }).fill(users.author.username);
+  await page.evaluate(() => { window.confirm = () => true; });
+  await page.getByRole("button", { name: "Delete account" }).click();
+  await page.waitForURL(/\/manage\/users$/);
+  assert.equal(db(`SELECT count(*) FROM users_customuser WHERE id = ${authorId}`), "0");
+  assert.equal(db(`SELECT count(*) FROM blog_blogpost WHERE author_id = ${authorId}`), "0");
+  assert.equal(db(`SELECT count(*) FROM blog_like WHERE post_id = ${seed.post_id}`), "0");
+  assert.equal(db(`SELECT count(*) FROM blog_comment WHERE blog_post_id = ${seed.post_id}`), "0");
   assert.deepEqual(errors, []);
-  console.log("PASS: user create, identity sync, role changes, session revocation, password, self-lockout guard");
+  console.log("PASS: user create, identity sync, roles, sessions, image, password, mapped and legacy delete");
 } finally {
   if (browser) await browser.close();
   if (created) fixture("cleanup");

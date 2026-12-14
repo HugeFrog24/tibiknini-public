@@ -49,6 +49,7 @@ async function signIn(context, user) {
 
 let created = false;
 let browser;
+let importedRuleIds = [];
 try {
   const seed = fixture("create");
   created = true;
@@ -64,6 +65,9 @@ try {
 
   await page.goto(`${base}/manage`, { waitUntil: "networkidle" });
   await page.getByRole("heading", { name: "Administration" }).waitFor();
+  await page.goto(`${base}/admin/`, { waitUntil: "networkidle" });
+  await page.getByRole("heading", { name: "Administration" }).waitFor();
+  assert.equal(new URL(page.url()).pathname, "/manage");
   await page.getByRole("link", { name: "Open tags" }).click();
   await page.getByRole("heading", { name: "Tags" }).waitFor();
   await page.getByRole("textbox", { name: "New tag name" }).fill(firstName);
@@ -149,11 +153,40 @@ try {
   await page.getByText("Rule saved.").waitFor();
   assert.equal(db(`SELECT is_active FROM moderation_badword WHERE id = ${ruleId}`), "f");
   assert.equal((await staffContext.request.get(`${base}/manage/moderation`)).status(), 403);
+  const beforeImport = new Set(db("SELECT id FROM moderation_badword ORDER BY id").split(/\r?\n/).filter(Boolean));
+  await page.evaluate(() => { window.confirm = () => true; });
+  await page.getByRole("button", { name: "Import default rules" }).click();
+  await page.getByText(/default rules imported/).waitFor();
+  importedRuleIds = db("SELECT id FROM moderation_badword ORDER BY id").split(/\r?\n/)
+    .filter((id) => id && !beforeImport.has(id));
+  assert.ok(importedRuleIds.length > 0);
+  for (const [kind, title] of [
+    ["posts", "Posts"], ["likes", "Likes"], ["follows", "Follows"], ["profiles", "Profiles"],
+    ["notifications", "Notifications"], ["preferences", "Notification preferences"],
+    ["warnings", "User warnings"], ["actions", "Moderation actions"],
+    ["analyses", "Content analyses"], ["audit", "Admin audit trail"],
+    ["groups", "Legacy groups"], ["periodic-tasks", "Legacy periodic tasks"],
+    ["crontabs", "Legacy crontab schedules"], ["intervals", "Legacy interval schedules"],
+    ["clocked", "Legacy clocked schedules"], ["solar", "Legacy solar schedules"],
+  ]) {
+    await page.goto(`${base}/manage/records/${kind}`, { waitUntil: "networkidle" });
+    await page.getByRole("heading", { name: title, exact: true }).waitFor();
+    if (await page.getByRole("link", { name: "Inspect record" }).count()) {
+      await page.getByRole("link", { name: "Inspect record" }).first().click();
+      await page.getByRole("heading", { name: new RegExp(`^${title} #`) }).waitFor();
+    }
+    assert.equal((await staffContext.request.get(`${base}/manage/records/${kind}`)).status(), 403);
+  }
+  await page.goto(`${base}/manage/maintenance`, { waitUntil: "networkidle" });
+  await page.getByRole("heading", { name: "Maintenance" }).waitFor();
+  await page.getByRole("heading", { name: "Mail outbox" }).waitFor();
+  assert.equal((await staffContext.request.get(`${base}/manage/maintenance`)).status(), 403);
   assert.deepEqual(errors, []);
-  console.log("PASS: tag CRUD, comment pin/hide, moderation rule and reanalysis, staff denial");
+  console.log("PASS: tag CRUD, comment pin/hide, moderation, archive inspection, staff denial");
 } finally {
   if (browser) await browser.close();
   if (created) fixture("cleanup");
   db(`DELETE FROM blog_tag WHERE name IN ('${firstName}', '${secondName}')`);
   db(`DELETE FROM moderation_badword WHERE word = '${moderationToken}'`);
+  if (importedRuleIds.length) db(`DELETE FROM moderation_badword WHERE id IN (${importedRuleIds.join(",")})`);
 }

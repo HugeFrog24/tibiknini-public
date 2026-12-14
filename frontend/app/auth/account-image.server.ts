@@ -55,12 +55,33 @@ async function removeOldImage(root: string, userUuid: string, image: string | nu
   }
 }
 
-export async function uploadAccountImage(userUuid: string, request: Request) {
+async function checkImageActor(client: import("pg").PoolClient, actorId?: number) {
+  if (actorId === undefined) return;
+  const { rows } = await client.query<{ is_active: boolean; is_superuser: boolean }>(
+    "SELECT is_active, is_superuser FROM users_customuser WHERE id = $1 FOR SHARE", [actorId]);
+  if (!rows[0]?.is_active || !rows[0].is_superuser) {
+    throw new Response("Superuser access required", { status: 403 });
+  }
+}
+
+async function logImageChange(client: import("pg").PoolClient, actorId: number,
+                              targetId: number, username: string, verb: string) {
+  await client.query(`INSERT INTO django_admin_log
+    (action_time, object_id, object_repr, action_flag, change_message, content_type_id, user_id)
+    VALUES (now(), $1, $2, 2, $3,
+      (SELECT id FROM django_content_type WHERE app_label = 'users' AND model = 'profile' LIMIT 1), $4)`,
+  [String(targetId), username.slice(0, 200), verb, actorId]);
+}
+
+export async function uploadAccountImage(userUuid: string, request: Request, adminActorId?: number) {
   const contentLength = Number(request.headers.get("content-length") || 0);
   if (contentLength > MAX_UPLOAD_BYTES + 50_000) {
     throw new AccountInputError({ image: "Image must be at most 2 MB" }, 413);
   }
   const form = await request.formData();
+  if (form.getAll("image").length !== 1 || [...form.keys()].some((key) => key !== "image")) {
+    throw new AccountInputError({ image: "Upload one image" });
+  }
   const file = form.get("image");
   if (!(file instanceof File) || file.size === 0 || file.size > MAX_UPLOAD_BYTES) {
     throw new AccountInputError({ image: "Choose an image of at most 2 MB" });
@@ -99,18 +120,27 @@ export async function uploadAccountImage(userUuid: string, request: Request) {
   let oldImage: string | null = null;
   try {
     await client.query("BEGIN");
-    const current = await client.query(`
-      SELECT p.image FROM users_profile p
+    await checkImageActor(client, adminActorId);
+    await client.query(`INSERT INTO users_profile (user_id, bio)
+      SELECT id, '' FROM users_customuser
+      WHERE uuid::text = $1 AND ($2::bigint IS NOT NULL OR is_active = true)
+      ON CONFLICT (user_id) DO NOTHING`, [userUuid, adminActorId ?? null]);
+    const current = await client.query<{ image: string | null; id: number; username: string }>(`
+      SELECT p.image, u.id, u.username FROM users_profile p
       JOIN users_customuser u ON u.id = p.user_id
-      WHERE u.uuid::text = $1 AND u.is_active = true FOR UPDATE OF p
-    `, [userUuid]);
-    if (!current.rowCount) throw new Response("Unauthorized", { status: 401 });
+      WHERE u.uuid::text = $1 AND ($2::bigint IS NOT NULL OR u.is_active = true)
+      FOR UPDATE OF p FOR SHARE OF u
+    `, [userUuid, adminActorId ?? null]);
+    if (!current.rowCount) throw new Response(adminActorId === undefined ? "Unauthorized" : "User not found",
+      { status: adminActorId === undefined ? 401 : 404 });
     oldImage = current.rows[0].image;
     await client.query(`
       UPDATE users_profile p SET image = $2
       FROM users_customuser u
-      WHERE p.user_id = u.id AND u.uuid::text = $1 AND u.is_active = true
+      WHERE p.user_id = u.id AND u.uuid::text = $1
     `, [userUuid, relative]);
+    if (adminActorId !== undefined) await logImageChange(client, adminActorId,
+      current.rows[0].id, current.rows[0].username, "Replaced profile image");
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK");
@@ -123,25 +153,30 @@ export async function uploadAccountImage(userUuid: string, request: Request) {
   return { image: `/media/${relative}` };
 }
 
-export async function deleteAccountImage(userUuid: string) {
+export async function deleteAccountImage(userUuid: string, adminActorId?: number) {
   const root = mediaRoot();
   const { pool } = await getReadyAuth();
   const client = await pool.connect();
   let oldImage: string | null = null;
   try {
     await client.query("BEGIN");
-    const current = await client.query(`
-      SELECT p.image FROM users_profile p
+    await checkImageActor(client, adminActorId);
+    const current = await client.query<{ image: string | null; id: number; username: string }>(`
+      SELECT p.image, u.id, u.username FROM users_profile p
       JOIN users_customuser u ON u.id = p.user_id
-      WHERE u.uuid::text = $1 AND u.is_active = true FOR UPDATE OF p
-    `, [userUuid]);
-    if (!current.rowCount) throw new Response("Unauthorized", { status: 401 });
+      WHERE u.uuid::text = $1 AND ($2::bigint IS NOT NULL OR u.is_active = true)
+      FOR UPDATE OF p FOR SHARE OF u
+    `, [userUuid, adminActorId ?? null]);
+    if (!current.rowCount) throw new Response(adminActorId === undefined ? "Unauthorized" : "User not found",
+      { status: adminActorId === undefined ? 401 : 404 });
     oldImage = current.rows[0].image;
     await client.query(`
       UPDATE users_profile p SET image = NULL
       FROM users_customuser u
-      WHERE p.user_id = u.id AND u.uuid::text = $1 AND u.is_active = true
+      WHERE p.user_id = u.id AND u.uuid::text = $1
     `, [userUuid]);
+    if (adminActorId !== undefined && oldImage) await logImageChange(client, adminActorId,
+      current.rows[0].id, current.rows[0].username, "Removed profile image");
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK");

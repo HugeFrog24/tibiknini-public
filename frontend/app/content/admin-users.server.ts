@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { registerAccount } from "../auth/account.server";
+import { deleteLegacyRelations } from "../auth/account-deletion.server";
+import { removeDeletedAccountImage } from "../auth/account-image.server";
 import { getReadyAuth } from "../auth/auth.server";
 import { hashCompatiblePassword } from "../auth/password.server";
 import { validateNewPassword } from "../auth/password-policy";
@@ -81,9 +83,18 @@ export async function getAdminUser(request: Request, rawId: string) {
       id: string; uuid: string; username: string; email: string; first_name: string; last_name: string;
       is_active: boolean; is_staff: boolean; is_superuser: boolean; date_joined: Date;
       bio: string | null; image: string | null; auth_user_id: string | null; session_count: number;
+      last_login: Date | null; agreed_tos_version: number; password_change_required: boolean;
+      password_changed_date: Date | null; legacy_groups: string[] | null; direct_permissions: string[] | null;
     }>(`SELECT u.id, u.uuid::text AS uuid, u.username, u.email, u.first_name, u.last_name,
         u.is_active, u.is_staff, u.is_superuser, u.date_joined, profile.bio, profile.image,
-        map.auth_user_id,
+        map.auth_user_id, u.last_login, u.agreed_tos_version, u.password_change_required,
+        u.password_changed_date,
+        (SELECT array_agg(g.name ORDER BY g.name) FROM users_customuser_groups ug
+         JOIN auth_group g ON g.id = ug.group_id WHERE ug.customuser_id = u.id) AS legacy_groups,
+        (SELECT array_agg(ct.app_label || '.' || p.codename ORDER BY ct.app_label, p.codename)
+         FROM users_customuser_user_permissions up JOIN auth_permission p ON p.id = up.permission_id
+         JOIN django_content_type ct ON ct.id = p.content_type_id
+         WHERE up.customuser_id = u.id) AS direct_permissions,
         (SELECT count(*)::int FROM "session" s WHERE s."userId" = u.uuid::text AND s."expiresAt" > now()) AS session_count
       FROM users_customuser u
       LEFT JOIN users_profile profile ON profile.user_id = u.id
@@ -93,6 +104,9 @@ export async function getAdminUser(request: Request, rawId: string) {
     const row = rows[0];
     return { ...row, id: dbId(row.id), image: mediaUrl(row.image), bio: row.bio || "",
       date_joined: row.date_joined.toISOString(), auth_imported: Boolean(row.auth_user_id),
+      last_login: row.last_login?.toISOString() || null,
+      password_changed_date: row.password_changed_date?.toISOString() || null,
+      legacy_groups: row.legacy_groups || [], direct_permissions: row.direct_permissions || [],
       editing_self: id === account.id };
   });
 }
@@ -257,4 +271,38 @@ export async function setAdminUserPassword(request: Request, rawId: string, pass
     await enqueuePasswordChanged(client, authId);
     return { id };
   });
+}
+
+export async function deleteAdminUser(request: Request, rawId: string, confirmation: unknown) {
+  const account = await superuserAccount(request);
+  const id = parseId(rawId);
+  if (account.id === id) throw new AdminUserInputError({ confirm_username: "You cannot delete your own account here" });
+  if (typeof confirmation !== "string" || !confirmation || confirmation.length > 30) {
+    throw new AdminUserInputError({ confirm_username: "Type the username to confirm deletion" });
+  }
+  let image: string | null = null;
+  let userUuid = "";
+  await adminTransaction(async (client) => {
+    const user = await lockActorAndTarget(client, account.id, id);
+    if (confirmation !== user.username) {
+      throw new AdminUserInputError({ confirm_username: "Username does not match" });
+    }
+    userUuid = user.uuid;
+    const profile = await client.query<{ image: string | null }>(
+      "SELECT image FROM users_profile WHERE user_id = $1 FOR UPDATE", [id]);
+    image = profile.rows[0]?.image || null;
+    const mapped = await client.query<{ auth_user_id: string }>(
+      "SELECT auth_user_id FROM auth_legacy_user_map WHERE legacy_user_id = $1", [id]);
+    await deleteLegacyRelations(client, id);
+    await client.query("DELETE FROM verification WHERE value = $1 AND identifier LIKE 'reset-password:%'", [user.uuid]);
+    await client.query("DELETE FROM users_customuser WHERE id = $1", [id]);
+    if (mapped.rows[0]) {
+      const deleted = await client.query('DELETE FROM "user" WHERE id = $1', [mapped.rows[0].auth_user_id]);
+      if (deleted.rowCount !== 1) throw new Error("Better Auth user mapping is missing");
+    }
+    await logAdminChange(client, account.id, "users", "customuser", id, user.username, 3, "Deleted user and related content");
+  });
+  if (image) await removeDeletedAccountImage(userUuid, image).catch((error) =>
+    console.error("Deleted user image cleanup failed:", error));
+  return { id };
 }

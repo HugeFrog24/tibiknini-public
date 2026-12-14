@@ -124,10 +124,10 @@ are also on React Router; see `docs/staff-moderation-cutover.md`. The
 notification inbox and preferences have moved too; see
 `docs/notification-inbox-cutover.md`. Public profiles and follows have moved
 too; see `docs/profile-follow-cutover.md`. Remaining unification work includes
-the legacy Django HTTP session bridge,
-media storage, and the remaining read-only administration and maintenance views
-before retiring Django. Superuser user, tag, comment, and moderation-rule
-maintenance now runs through `/manage`; see `docs/admin-migration.md`. Presence and its
+the legacy Django HTTP session bridge, media/storage ownership, Celery queue
+retirement, and restored-release validation before retiring Django. Admin
+inspection and maintenance now run through `/manage`; see
+`docs/admin-migration.md`. Presence and its
 WebSocket session check have moved to Node; see `docs/presence-cutover.md`. Account deletion
 and profile image cleanup now run in React Router; see `docs/account-cutover.md`. Public policy
 pages, the policy editor, contact form, and contact inbox have moved to React

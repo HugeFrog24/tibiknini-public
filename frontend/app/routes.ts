@@ -2,6 +2,8 @@ import { index, layout, prefix, route, type RouteConfig } from "@react-router/de
 
 export default [
   route("api/better-auth/*", "routes/api.better-auth.$.ts"),
+  route("admin", "routes/admin.redirect.ts"),
+  route("admin/*", "routes/admin.redirect-all.ts"),
   route("internal/auth/session", "routes/internal.auth.session.ts"),
   route("account/register", "routes/account.register.ts"),
   route("setup/status", "routes/setup.status.ts"),
@@ -55,8 +57,12 @@ export default [
     route("manage/tags", "routes/_app.admin.tags.tsx"),
     route("manage/comments", "routes/_app.admin.comments.tsx"),
     route("manage/moderation", "routes/_app.admin.moderation.tsx"),
+    route("manage/maintenance", "routes/_app.admin.maintenance.tsx"),
+    route("manage/records/:kind", "routes/_app.admin.records.$kind.tsx"),
+    route("manage/records/:kind/:recordId", "routes/_app.admin.records.$kind.$recordId.tsx"),
     route("manage/users", "routes/_app.admin.users.tsx"),
     route("manage/users/new", "routes/_app.admin.users.new.tsx"),
+    route("manage/users/:userId/image", "routes/manage.users.$userId.image.ts"),
     route("manage/users/:userId", "routes/_app.admin.users.$userId.tsx"),
     route("reports", "routes/_app.reports.tsx"),
     route("reports/reasons", "routes/_app.reports.reasons.tsx"),

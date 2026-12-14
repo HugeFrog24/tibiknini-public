@@ -13,6 +13,7 @@ from django.db import connection, transaction
 
 from blog.models import BlogPost, Comment, Like
 from moderation.models import BadWord, ContentAnalysisResult, ContentReport, ReportReason
+from users.models import Profile
 
 
 data = json.load(sys.stdin)
@@ -167,6 +168,12 @@ elif action == "cleanup":
             user = User.objects.select_for_update().filter(username=username).first()
             if user is None:
                 continue
+            profile = Profile.objects.filter(user=user).first()
+            if profile and profile.image:
+                # The legacy post_delete signal calls Profile.save() after the
+                # user row is gone. Clear images before invoking that cascade.
+                profile.image.delete(save=False)
+                Profile.objects.filter(pk=profile.pk).update(image=None)
             with connection.cursor() as cursor:
                 cursor.execute('DELETE FROM "user" WHERE id = %s', [str(user.uuid)])
             user.delete()

@@ -6,7 +6,7 @@ import { getReadyAuth } from "./auth.server";
 
 type DeletingAccount = { id: number; uuid: string };
 
-async function deleteLegacyRelations(client: PoolClient, userId: number) {
+export async function deleteLegacyRelations(client: PoolClient, userId: number) {
   // Django's on_delete rules are ORM operations; the replayed foreign keys use
   // NO ACTION. Lock posts before removing their children so a new comment or
   // like cannot appear between the child and parent deletes.

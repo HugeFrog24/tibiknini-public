@@ -10,6 +10,8 @@ const sections = [
   { title: "Tags", text: "Names, colors and post usage", path: "/manage/tags" },
   { title: "Comments", text: "Review hidden comments and manage pinned comments", path: "/manage/comments" },
   { title: "Moderation rules", text: "Maintain content rules and reanalyze published posts", path: "/manage/moderation" },
+  { title: "Archive inspection", text: "Inspect posts, likes, follows, notifications, warnings, and audit history", path: "/manage/records/posts" },
+  { title: "Maintenance", text: "Moderation totals, mail delivery, and retained records", path: "/manage/maintenance" },
   { title: "Reports", text: "Review user reports and their outcomes", path: "/reports" },
   { title: "Report reasons", text: "Maintain the reasons shown on report forms", path: "/reports/reasons" },
   { title: "Contact inbox", text: "Read and close site messages", path: "/contact/inbox" },

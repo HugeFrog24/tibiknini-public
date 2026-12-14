@@ -2,6 +2,7 @@ import type { PoolClient } from "pg";
 import { adminTransaction, lockSuperuser, logAdminChange, superuserAccount } from "./admin-access.server";
 import { analyzeContent, analyzePublishedPost, ModerationRuleError } from "./moderation.server";
 import { dbId } from "./posts.server";
+import defaultRulesSource from "../setup/fixtures/default_bad_words.json?raw";
 
 const PAGE_SIZE = 25;
 
@@ -121,6 +122,40 @@ export async function saveAdminRule(request: Request, input: Record<string, unkn
     await logAdminChange(client, account.id, "moderation", "badword", id, values.word, 2,
       `Changed rule; active ${old.is_active} → ${values.is_active}`);
     return { id, created: false };
+  });
+}
+
+export async function importDefaultAdminRules(request: Request) {
+  const account = await superuserAccount(request);
+  const source = JSON.parse(defaultRulesSource) as Array<{ model: string; fields: Record<string, unknown> }>;
+  const rules = source.map((entry) => {
+    if (entry.model !== "moderation.badword") throw new Error("Unexpected default rule model");
+    return normalizeRule({
+      word: entry.fields.word, severity: entry.fields.severity,
+      is_active: entry.fields.is_active, is_regex: entry.fields.is_regex,
+      description: entry.fields.description,
+    });
+  });
+  return adminTransaction(async (client) => {
+    await lockSuperuser(client, account.id);
+    // Default imports do not modify existing rules, including restored ones.
+    await client.query("LOCK TABLE moderation_badword IN SHARE ROW EXCLUSIVE MODE");
+    let imported = 0;
+    for (const rule of rules) {
+      const existing = await client.query(
+        "SELECT 1 FROM moderation_badword WHERE lower(word) = lower($1) LIMIT 1", [rule.word]);
+      if (existing.rows[0]) continue;
+      const inserted = await client.query<{ id: string }>(`
+        INSERT INTO moderation_badword
+          (word, severity, is_active, is_regex, description,
+           created_at, last_modified_at, created_by_id, last_modified_by_id)
+        VALUES ($1, $2, $3, $4, $5, now(), now(), $6, $6) RETURNING id`,
+      [rule.word, rule.severity, rule.is_active, rule.is_regex, rule.description, account.id]);
+      await logAdminChange(client, account.id, "moderation", "badword", dbId(inserted.rows[0].id),
+        rule.word, 1, "Imported default moderation rule");
+      imported++;
+    }
+    return { imported, skipped: rules.length - imported };
   });
 }
 
