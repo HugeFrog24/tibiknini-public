@@ -23,6 +23,10 @@ the write reports completion. An auto-hide notice is sent using the SMTP
 settings entered in the web setup wizard, when configured. Delivery failure
 is logged without reversing a completed post write.
 
+Direct deletion removes likes, comments, and post-tag links before the post.
+The replayed PostgreSQL foreign keys do not cascade direct SQL deletes; this
+cleanup follows the relations that Django's ORM previously deleted.
+
 New direct `POST` requests require a UUID `Idempotency-Key`. The editor keeps
 one key through a pending create or failed retry, then generates a fresh key
 after success. A replay with the same body returns the original post result;

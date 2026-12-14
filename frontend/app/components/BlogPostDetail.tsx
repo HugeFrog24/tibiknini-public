@@ -31,7 +31,6 @@ import {
 
 import UserContext, { type UserContextType } from "../contexts/UserContext";
 import BlogPostComments from "./BlogPostComments";
-import api from "../utils/api";
 import { showToastMessage, ACTIONS } from "../constants/Constants";
 import { useBlogPost } from "../hooks/useBlogPost";
 import { TOAST_MESSAGES } from "../constants/toastMessages";
@@ -74,7 +73,14 @@ export default function BlogPostDetail({ post, comments = [], reportReasons = []
     const { deleteBlogPost } = useBlogPost();
     const [likesCount, setLikesCount] = React.useState(post.likes_count);
     const [isLiked, setIsLiked] = React.useState(post.is_liked);
+    const [isLikePending, setIsLikePending] = React.useState(false);
+    const likePending = React.useRef(false);
     const [isDeleting, setIsDeleting] = React.useState(false);
+
+    React.useEffect(() => {
+        setLikesCount(post.likes_count);
+        setIsLiked(post.is_liked);
+    }, [post.id, post.likes_count, post.is_liked]);
     
     // Report dialog state
     const [reportDialogOpen, setReportDialogOpen] = React.useState(false);
@@ -145,19 +151,30 @@ export default function BlogPostDetail({ post, comments = [], reportReasons = []
             showToastMessage('AUTH', 'LOGIN_REQUIRED');
             return;
         }
+        if (likePending.current) return;
+        likePending.current = true;
+        setIsLikePending(true);
 
         try {
-            if (isLiked) {
-                await api.delete(`/blog/posts/id/${post.id}/like/`);
-                setLikesCount(prevCount => prevCount - 1);
-            } else {
-                await api.post(`/blog/posts/id/${post.id}/like/`);
-                setLikesCount(prevCount => prevCount + 1);
+            const response = await fetch(`/content/posts/${post.id}/like`, {
+                method: isLiked ? 'DELETE' : 'PUT',
+                credentials: 'same-origin',
+            });
+            if (!response.ok) throw new Error(`Like request failed (${response.status})`);
+            const state: unknown = await response.json();
+            if (!state || typeof state !== 'object' ||
+                typeof (state as { likes_count?: unknown }).likes_count !== 'number' ||
+                typeof (state as { is_liked?: unknown }).is_liked !== 'boolean') {
+                throw new Error('Invalid like response');
             }
-            setIsLiked(!isLiked);
+            setLikesCount((state as { likes_count: number }).likes_count);
+            setIsLiked((state as { is_liked: boolean }).is_liked);
         } catch (error) {
             showToastMessage('POST', isLiked ? 'UNLIKE_ERROR' : 'LIKE_ERROR');
             console.error('Error toggling like:', error);
+        } finally {
+            likePending.current = false;
+            setIsLikePending(false);
         }
     };
 
@@ -301,6 +318,7 @@ export default function BlogPostDetail({ post, comments = [], reportReasons = []
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                         <IconButton
                             onClick={handleLike}
+                            disabled={isLikePending}
                             aria-label={isLiked ? "Unlike post" : "Like post"}
                         >
                             <FavoriteIcon 

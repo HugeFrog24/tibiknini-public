@@ -16,11 +16,6 @@ urlpatterns = [
         name="blog_post_creation_task_status",
     ),
     path(
-        "posts/id/<int:post_id>/like/",
-        views.BlogPostLikeView.as_view(),
-        name="blogpost-like",
-    ),
-    path(
         "posts/id/<int:pk>/",
         views.BlogPostDetail.as_view(),
         name="blogpost-retrieve-update-destroy",

@@ -1,15 +1,15 @@
 from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404
-from rest_framework import generics, mixins, status, viewsets
+from rest_framework import generics, status, viewsets
 from rest_framework.permissions import AllowAny, IsAuthenticated, IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
 from celery.result import AsyncResult
 
 from api.permissions import IsVisibleOrAuthorOrStaff
 
-from .models import BlogPost, Comment, Like
+from .models import BlogPost, Comment
 from .pagination import CustomPageNumberPagination
-from .serializers import BlogPostSerializer, CommentSerializer, LikeSerializer
+from .serializers import BlogPostSerializer, CommentSerializer
 from .task_receipts import issue_task_receipt, resolve_task_receipt
 from .tasks import (
     process_comment_creation,
@@ -166,56 +166,6 @@ class BlogPostDetail(generics.RetrieveAPIView):
     serializer_class = BlogPostSerializer
     lookup_field = "pk"
     permission_classes = [IsVisibleOrAuthorOrStaff]
-
-
-class BlogPostLikeView(
-    mixins.CreateModelMixin, mixins.DestroyModelMixin, generics.GenericAPIView
-):
-    permission_classes = [IsAuthenticated, IsVisibleOrAuthorOrStaff]
-    lookup_url_kwarg = "post_id"
-    serializer_class = LikeSerializer
-
-    def get_queryset(self):
-        return Like.objects.filter(post_id=self.kwargs[self.lookup_url_kwarg])
-
-    def get_post(self):
-        post = get_object_or_404(BlogPost, id=self.kwargs[self.lookup_url_kwarg])
-        self.check_object_permissions(self.request, post)
-        return post
-
-    def perform_create(self, serializer):
-        # Retrieve the post using the post_id from the URL kwargs
-        post = self.get_post()
-        # Pass the post object directly to the serializer's save method
-        serializer.save(user=self.request.user, post=post)
-
-    def post(self, request, *args, **kwargs):
-        self.get_post()
-        # Check if the like already exists
-        if self.get_queryset().filter(user=request.user).exists():
-            return Response(
-                {"detail": "You have already liked this post"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        else:
-            # Proceed to create the like using the perform_create method logic
-            return self.create(request, *args, **kwargs)
-
-    def delete(self, request, *args, **kwargs):
-        self.get_post()
-        post_id = self.kwargs.get(self.lookup_url_kwarg)
-        user = request.user
-        like_instance = Like.objects.filter(post_id=post_id, user=user).first()
-
-        if like_instance:
-            # If the like instance is found, delete it and return a success response
-            like_instance.delete()
-            return Response(status=status.HTTP_204_NO_CONTENT)
-        else:
-            # If no like instance is found, return a 404 response
-            return Response(
-                {"detail": "Like not found"}, status=status.HTTP_404_NOT_FOUND
-            )
 
 
 class BlogPostsByUserView(generics.ListAPIView):

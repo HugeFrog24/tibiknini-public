@@ -20,8 +20,9 @@ likes, and media paths after URL normalization. The tests used a local DNS
 override; no request reached the live domain.
 
 Post creation, editing, and deletion now use React Router actions; see
-`docs/content-write-cutover.md`. Django still owns comments, likes, other
-moderation workflows, and the setup-status gate. Keep the older read APIs
+`docs/content-write-cutover.md`. Likes use React Router actions too; see
+`docs/like-cutover.md`. Django still owns comments, other moderation
+workflows, and the setup-status gate. Keep the older read APIs
 available until remaining callers have moved.
 
 Upstream guidance: [React Router resource routes](https://reactrouter.com/how-to/resource-routes),

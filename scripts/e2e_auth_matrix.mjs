@@ -237,6 +237,33 @@ try {
     `/blog/posts/${postId}/e2e-permission-post-${tag}`), 200);
   console.log("PASS: React Router post reads, pagination, likes, and visibility");
 
+  const likePath = `/content/posts/${postId}/like`;
+  status("anonymous like denied", await request(anonymous, likePath, { method: "PUT" }), 401);
+  status("cross-origin like denied", await request(jars.reader, likePath, {
+    method: "PUT", origin: "https://attacker.invalid",
+  }), 403);
+  const repeatedLike = await request(jars.reader, likePath, { method: "PUT" });
+  status("existing like is idempotent", repeatedLike, 200);
+  assert.deepEqual(repeatedLike.json, { likes_count: 1, is_liked: true });
+  const unlike = await request(jars.reader, likePath, { method: "DELETE" });
+  status("unlike", unlike, 200);
+  assert.deepEqual(unlike.json, { likes_count: 0, is_liked: false });
+  const repeatedUnlike = await request(jars.reader, likePath, { method: "DELETE" });
+  status("unlike retry", repeatedUnlike, 200);
+  assert.deepEqual(repeatedUnlike.json, unlike.json);
+  status("restore like", await request(jars.reader, likePath, { method: "PUT" }), 200);
+  for (const id of [draftId, hiddenId]) {
+    status("reader cannot like private post", await request(jars.reader,
+      `/content/posts/${id}/like`, { method: "PUT" }), 403);
+  }
+  status("author likes draft", await request(jars.author,
+    `/content/posts/${draftId}/like`, { method: "PUT" }), 200);
+  status("staff likes hidden post", await request(jars.staff,
+    `/content/posts/${hiddenId}/like`, { method: "PUT" }), 200);
+  status("retired Django like URL", await request(jars.reader,
+    `/api/blog/posts/id/${postId}/like/`, { method: "POST", csrf: true }), 404);
+  console.log("PASS: Better Auth like actions, retries, visibility, and retired Django route");
+
   const postBody = { title: `New route post ${tag}`, content: "Disposable content", is_draft: true };
   status("anonymous post creation", await postCreate(anonymous, postBody), 401);
   status("cross-origin post creation", await postCreate(jars.author, postBody,
@@ -390,6 +417,7 @@ try {
   status("deactivated post write", await request(jars.author, `/content/posts/${draftId}`, {
     method: "PATCH", body: { title: "Denied after deactivation" },
   }), 401);
+  status("deactivated like", await request(jars.author, likePath, { method: "PUT" }), 401);
   await socket(jars.author, 4001);
   assert.equal(await heldSocketClosed, 4001, "an already-open socket must close after deactivation");
   status("deactivated sign-in", await authRequest(new CookieJar(), "/api/better-auth/sign-in/username", {

@@ -1,7 +1,7 @@
 from django.template.defaultfilters import truncatewords
 from rest_framework import serializers
 
-from blog.models import BlogPost, Comment, Like, Tag
+from blog.models import BlogPost, Comment, Tag
 from users.models import Profile
 
 
@@ -19,15 +19,6 @@ class BlogPostAuthorSerializer(serializers.ModelSerializer):
     class Meta:
         model = Profile
         fields = ["id", "username", "image", "is_staff", "bio"]
-
-
-class LikeSerializer(serializers.ModelSerializer):
-    user = serializers.HiddenField(default=serializers.CurrentUserDefault())
-
-    class Meta:
-        model = Like
-        fields = ("user", "created")
-        read_only_fields = ("created",)
 
 
 class BlogPostSerializer(serializers.ModelSerializer):

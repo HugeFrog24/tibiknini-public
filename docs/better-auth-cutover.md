@@ -118,8 +118,9 @@ owns the content identity and deletion rules. Public and protected post reads
 now use React Router server routes against the replayed blog tables; see
 `docs/content-read-cutover.md`. Post writes also use React Router server
 actions, and Django's former post-write URLs are read-only; see
-`docs/content-write-cutover.md`. The remaining unification work is moving
-comments, likes, other content routes, and administration out of Django, then
+`docs/content-write-cutover.md`. Likes also use React Router actions; see
+`docs/like-cutover.md`. The remaining unification work is moving
+comments, other content routes, and administration out of Django, then
 retiring the bridge.
 
 Current upstream references: [React Router integration](https://better-auth.com/docs/integrations/react-router),

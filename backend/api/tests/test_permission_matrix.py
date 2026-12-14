@@ -7,7 +7,7 @@ from django.conf import settings
 from django.test import Client, TestCase
 from rest_framework.test import APIClient
 
-from blog.models import BlogPost, Comment
+from blog.models import BlogPost, Comment, Like
 from blog.task_receipts import issue_task_receipt, resolve_task_receipt
 from core.models import SiteInfo
 from moderation.models import ContentReport, ReportReason
@@ -213,18 +213,30 @@ class PermissionMatrixTests(TestCase):
                         )
                         self.assertEqual(response.status_code, expected)
                 self.assertEqual(create_task.call_count, 3)
-            for role, user, expected in (
-                ("anonymous", None, 401),
-                ("reader", self.reader, 403),
-                ("author", self.author, 201),
-                ("staff", self.staff, 201),
-                ("superuser", self.superuser, 201),
-            ):
-                with self.subTest(post=post.title, role=role, action="like"):
-                    response = self.client_for(user).post(
-                        f"/api/blog/posts/id/{post.id}/like/", {}, format="json"
-                    )
-                    self.assertEqual(response.status_code, expected)
+
+    def test_retired_django_like_endpoint_and_admin(self):
+        like = Like.objects.create(user=self.reader, post=self.post)
+        for post in (self.post, self.draft, self.hidden):
+            path = f"/api/blog/posts/id/{post.id}/like/"
+            for user in (None, self.reader, self.author, self.staff, self.superuser):
+                with self.subTest(post=post.id, user=user):
+                    self.assertEqual(self.client_for(user).post(path, {}, format="json").status_code, 404)
+                    self.assertEqual(self.client_for(user).delete(path).status_code, 404)
+        self.assertEqual(Like.objects.count(), 1)
+
+        client = Client()
+        client.force_login(self.superuser)
+        base = "/admin/blog/like/"
+        self.assertEqual(client.get(base).status_code, 200)
+        self.assertEqual(client.get(f"{base}{like.id}/change/").status_code, 200)
+        self.assertEqual(client.post(f"{base}add/", {
+            "user": self.author.id, "post": self.post.id,
+        }).status_code, 403)
+        self.assertEqual(client.post(f"{base}{like.id}/change/", {
+            "user": self.author.id, "post": self.post.id,
+        }).status_code, 403)
+        self.assertEqual(client.post(f"{base}{like.id}/delete/", {"post": "yes"}).status_code, 403)
+        self.assertEqual(Like.objects.count(), 1)
 
     def test_moderation_report_matrix(self):
         self.assertEqual(self.client_for().get("/api/moderation/reasons/").status_code, 401)
