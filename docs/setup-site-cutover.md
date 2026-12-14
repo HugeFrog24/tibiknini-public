@@ -21,12 +21,9 @@ Settings. The admin settings page also edits the site title, description, and
 CAPTCHA choice. Public title and metadata reads query PostgreSQL directly and
 do not use the Django API throttle.
 
-Django's old setup writes and site-info/title writes return 410 when
-`BETTER_AUTH_CUTOVER=true`. Its setup reader recognizes the explicit email-skip
-marker so remaining Django routes can run during the gradual cutover. The
-internal CAPTCHA recovery endpoint is retained for rollback compatibility,
-but React Router now validates the admin credential and writes the choice
-directly. The endpoint should be removed with the final Django bridge.
+The public Django API returns 410 at Nginx. React Router validates the admin
+credential and writes CAPTCHA recovery choices directly. The former Django
+recovery endpoint and auth bridge have been removed from the runtime.
 
 ## Rehearsal
 

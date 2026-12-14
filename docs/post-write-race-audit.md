@@ -36,7 +36,9 @@ Run `node scripts/e2e_post_race_matrix.mjs` only against a disposable
 port, and fixture container configured as in `scripts/e2e_auth_matrix.mjs`.
 The script asserts the clone database name before creating fixtures. The full
 HTTPS auth/content matrix and frontend typecheck were also run after the
-changes.
+changes. With Django removed from the normal Compose profiles, the current
+matrix no longer invokes its retired task handlers; broker inventory remains
+a separate archival audit.
 
 Django post list, detail, and task-status URLs are retired at the public
 gateway with 410; see `docs/legacy-api-retirement.md`. Internally, post-write

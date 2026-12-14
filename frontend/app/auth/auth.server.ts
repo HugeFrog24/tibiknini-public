@@ -22,10 +22,6 @@ export function authSecret(): string {
   return persistentSecret("better-auth-secret", 0o600);
 }
 
-export function bridgeSecret(): string {
-  return persistentSecret("auth-bridge-secret", 0o644);
-}
-
 function persistentSecret(name: string, mode: number): string {
   mkdirSync(configDir, { recursive: true });
   const path = join(configDir, name);
@@ -48,7 +44,6 @@ function persistentSecret(name: string, mode: number): string {
 
 function createAuth() {
   const config = getSetupConfig();
-  bridgeSecret();
   const pool = new Pool({
     host: config.POSTGRES_HOST || process.env.POSTGRES_HOST,
     port: Number(config.POSTGRES_PORT || process.env.POSTGRES_PORT || 5432),

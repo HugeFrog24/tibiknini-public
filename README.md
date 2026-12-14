@@ -1,22 +1,26 @@
 # Tibik-Nini
 
-This project is a multi-user blog platform, utilizing Django for the backend and React for the frontend. The goal is to connect minds and voices from across the globe.
+This project is a multi-user blog platform. React Router serves the site and
+server routes, Better Auth handles login, PostgreSQL stores the data, and
+Nginx is the public gateway. The archived Django schema and migration code
+remain under `backend/` for the September 2024 backup replay procedure; no
+Django web service runs in the normal Compose profiles.
 
 ## Tech Stack
 ### Containerization
 | Technology | Path | Description |
 |------------|------|-------------|
-| ![Docker](https://img.shields.io/badge/docker-%230db7ed.svg?style=flat-square&logo=docker&logoColor=white) | Root Directory, [`backend`](./backend) directory, [`nginx`](./nginx) directory | Docker is used to containerize the application, ensuring consistent performance in different environments. It includes Docker configuration files for the frontend, backend, and NGINX server. |
+| Docker Compose | [`docker-compose.yml`](./docker-compose.yml) | Runs PostgreSQL, React Router, presence, mail worker, and Nginx. |
 
 ### Frontend
 | Technology | Path | Description |
 |------------|------|-------------|
-| ![React](https://img.shields.io/badge/react-%2320232a.svg?style=flat-square&logo=react&logoColor=%2361DAFB) | [`frontend`](./frontend) directory | The frontend utilizes React, a popular JavaScript library, along with libraries like react-bootstrap, axios, formik, and yup for UI components, HTTP requests, form handling, and validation, respectively. |
+| React Router and Better Auth | [`frontend`](./frontend) directory | Server-rendered pages, data routes, authentication, and background mail delivery. |
 
 ### Backend
 | Technology | Path | Description |
 |------------|------|-------------|
-| ![Django](https://img.shields.io/badge/django-%23092E20.svg?style=flat-square&logo=django&logoColor=white) | [`backend`](./backend) directory | The backend is developed using Django, a high-level Python web framework, managing data and server-side logic. |
+| PostgreSQL | [`frontend/app/setup`](./frontend/app/setup) directory | The fresh-install schema and archived-table data model. Older backups still need the offline replay procedure. |
 
 ## Features
 
@@ -58,7 +62,7 @@ python scripts/dev_watch.py
 ```
 
 Open the setup wizard at <http://127.0.0.1:8080/setup>. The dev profile keeps
-PostgreSQL, media, static files, Mailpit mail, and wizard configuration
+PostgreSQL, media, Mailpit mail, and wizard configuration
 under the explicit `DEV_DATA_DIR` bind directory. It does not use the production
 database or `./config` directory. The web port can be changed with
 `DEV_WEB_PORT`; Mailpit is at <http://127.0.0.1:8025> and uses `DEV_MAIL_PORT`.
@@ -77,8 +81,7 @@ Compose Watch or `scripts/dev_watch.py` syncs `frontend/app` and
 `frontend/public` into the container; React Router/Vite then picks up edits
 without rebuilding. Presence and mail worker edits sync and restart their Node
 processes. Email jobs persist in PostgreSQL; see `docs/mail-notification-cutover.md`.
-Backend edits restart Django; Nginx
-configuration edits restart Nginx. Dependency and Dockerfile edits
+Nginx configuration edits restart Nginx. Dependency and Dockerfile edits
 trigger an image rebuild. This keeps `node_modules` inside the image. Keep the
 watch command running while editing.
 `docker compose -p tibiknini-dev --profile dev down` stops the stack while
@@ -89,13 +92,12 @@ preserving the `DEV_DATA_DIR` bind directory.
 docker compose --profile prod up
 ```
 
-The production profile still needs `secrets/django_secret_key.txt` for Django's
-signing key. Configure CAPTCHA and SMTP through the web setup wizard; no
+Configure CAPTCHA and SMTP through the web setup wizard; no
 reCAPTCHA or email secret files are needed to start the services. PostgreSQL
 is reachable only within the Compose network. The production PostgreSQL,
-Redis archive, media, and static mounts are legacy named volumes.
+Redis archive, and media mounts are legacy named volumes.
 Set `DOMAIN_NAME` to the actual site host when deploying outside the original
-`boger.dev` domain; the auth URL and Django host checks both use it.
+`boger.dev` domain; Better Auth uses it for host and cookie handling.
 Plan and verify a data migration before replacing those mounts with host bind
 directories on a production host.
 

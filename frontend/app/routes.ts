@@ -4,7 +4,6 @@ export default [
   route("api/better-auth/*", "routes/api.better-auth.$.ts"),
   route("admin", "routes/admin.redirect.ts"),
   route("admin/*", "routes/admin.redirect-all.ts"),
-  route("internal/auth/session", "routes/internal.auth.session.ts"),
   route("account/register", "routes/account.register.ts"),
   route("setup/status", "routes/setup.status.ts"),
   route("setup/database", "routes/setup.database.ts"),

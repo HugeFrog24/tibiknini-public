@@ -1,6 +1,6 @@
 // Run only against the marked restored_site Docker clone with loopback HTTPS and PostgreSQL.
+import { createFixtureRunner } from "./fixture-client.mjs";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -10,7 +10,6 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const requireFrontend = createRequire(join(root, "frontend", "package.json"));
 const { Pool } = requireFrontend("pg");
 const base = process.env.E2E_BASE_URL ?? "https://boger.dev";
-const django = process.env.E2E_DJANGO_CONTAINER ?? "tibiknini-restore-deploy-django-1";
 const tag = randomBytes(5).toString("hex");
 const password = `${randomBytes(18).toString("base64url")}A9!`;
 const users = Object.fromEntries(["reader", "author", "staff", "superuser"].map((role) => [role, {
@@ -23,17 +22,10 @@ const pool = new Pool({ host: process.env.E2E_DB_HOST ?? "127.0.0.1",
   password: process.env.E2E_DB_PASSWORD ?? "rehearsal-only-password" });
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-execFileSync("docker", ["cp", join(root, "scripts", "e2e_auth_fixture.py"), `${django}:/tmp/e2e_auth_fixture.py`]);
-
-function fixture(action, options = {}) {
-  const output = execFileSync("docker", ["exec", "-i", django, "python", "manage.py", "shell", "-c",
-    "exec(open('/tmp/e2e_auth_fixture.py').read())"], {
-    input: JSON.stringify({ action, ...options }), encoding: "utf8", timeout: 30000,
-  });
-  const marker = output.split(/\r?\n/).find((line) => line.startsWith("E2E_JSON="));
-  if (!marker) throw new Error(output);
-  return JSON.parse(marker.slice(9));
-}
+const fixture = createFixtureRunner({
+  container: process.env.E2E_FIXTURE_CONTAINER ?? "tibiknini-restore-deploy-frontend-1",
+  env: { E2E_ISOLATED_STACK: "tibiknini-restore-deploy" },
+});
 
 class CookieJar {
   cookies = new Map();

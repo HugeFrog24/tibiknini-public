@@ -1,4 +1,5 @@
 // Superuser tag and comment administration on the disposable dev stack.
+import { createFixtureRunner } from "./fixture-client.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -10,7 +11,6 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const requireGlobal = createRequire(join(process.env.APPDATA, "npm", "package.json"));
 const { chromium } = requireGlobal("playwright");
 const base = process.env.E2E_BASE_URL ?? "http://127.0.0.1:8080";
-const django = process.env.E2E_DJANGO_CONTAINER ?? "tibiknini-dev-django-dev-1";
 const postgres = process.env.E2E_POSTGRES_CONTAINER ?? "tibiknini-dev-postgres-dev-1";
 const tag = randomBytes(5).toString("hex");
 const password = `${randomBytes(18).toString("base64url")}A9!`;
@@ -22,17 +22,10 @@ const firstName = `tag${tag}`;
 const secondName = `new${tag}`;
 const moderationToken = `flag${tag}`;
 
-execFileSync("docker", ["cp", join(root, "scripts", "e2e_auth_fixture.py"), `${django}:/tmp/e2e_auth_fixture.py`]);
+const runFixture = createFixtureRunner();
 function fixture(action) {
-  const output = execFileSync("docker", ["exec", "-i", django, "python", "manage.py", "shell", "-c",
-    "exec(open('/tmp/e2e_auth_fixture.py').read())"], {
-    input: JSON.stringify({ action, tag, users: Object.values(users), comment_read_fixture: true,
-      usernames: Object.values(users).map((user) => user.username) }),
-    encoding: "utf8", timeout: 30000,
-  });
-  const marker = output.split(/\r?\n/).find((line) => line.startsWith("E2E_JSON="));
-  if (!marker) throw new Error(output);
-  return JSON.parse(marker.slice(9));
+  return runFixture(action, { tag, users: Object.values(users), comment_read_fixture: true,
+    usernames: Object.values(users).map((user) => user.username) });
 }
 function db(sql) {
   return execFileSync("docker", ["exec", postgres, "psql", "-X", "-v", "ON_ERROR_STOP=1",

@@ -3,10 +3,6 @@ server {
     server_name ${SERVER_NAME};
     client_max_body_size 3m;
 
-    location /django-static/ {
-        alias /var/www/staticfiles/;
-    }
-
     location /static/ {
         alias /var/www/html/static/;
     }

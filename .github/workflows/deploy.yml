@@ -1,4 +1,4 @@
-name: CI/CD
+name: CI and image publishing
 
 on:
   push:
@@ -58,13 +58,10 @@ jobs:
           python -m pip install pip-audit
           python -m pip_audit -r backend/requirements.lock --no-deps --disable-pip
 
-      - name: Test Django setup and auth
+      - name: Install PostgreSQL client for the fresh schema check
         run: |
-          python -m pip install --require-hashes -r backend/requirements.lock
-          sudo install -d -m 755 /run/secrets
-          printf 'ci-only-django-secret-key\n' | sudo tee /run/secrets/django_secret_key >/dev/null
-          cd backend
-          python manage.py test api.tests --verbosity 1
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
 
       - name: Audit and build frontend
         working-directory: frontend
@@ -73,7 +70,9 @@ jobs:
           npm audit --audit-level=moderate
           npm run typecheck
           npm run build
-          python ../backend/manage.py migrate --noinput
+          npm run test:permissions
+          PGPASSWORD="$POSTGRES_PASSWORD" psql -h "$POSTGRES_HOST" -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+            -v ON_ERROR_STOP=1 -1 -f app/setup/schema.sql -f app/setup/schema-seed.sql
           npx auth migrate --config ./auth.ts --yes
           npm run auth:schema-check
 
@@ -89,7 +88,7 @@ jobs:
 
       - name: Build production images
         run: |
-          docker build --target production -f backend/Dockerfile .
+          docker build -f frontend/Dockerfile ./frontend
           docker build -f nginx/Dockerfile .
 
   publish:
@@ -120,16 +119,14 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push Django image
+      - name: Build and push React Router image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          context: .
-          file: ./backend/Dockerfile
-          target: production
+          context: ./frontend
           push: true
           tags: |
-            ghcr.io/${{ env.OWNER_LC }}/tibiknini:latest
-            ghcr.io/${{ env.OWNER_LC }}/tibiknini:${{ github.sha }}
+            ghcr.io/${{ env.OWNER_LC }}/tibiknini-frontend:latest
+            ghcr.io/${{ env.OWNER_LC }}/tibiknini-frontend:${{ github.sha }}
 
       - name: Build and push NGINX image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -138,21 +135,3 @@ jobs:
           file: ./nginx/Dockerfile
           push: true
           tags: ghcr.io/${{ env.OWNER_LC }}/nginx:latest
-
-  deploy:
-    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/prod' && github.event.repository.name == 'tibiknini-public' && vars.PRODUCTION_DEPLOY_ENABLED == 'true' }}
-    needs: publish
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - name: SSH and deploy to VPS
-        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
-        with:
-          host: ${{ secrets.HOST }}
-          username: ${{ secrets.USERNAME }}
-          key: ${{ secrets.SSH_KEY }}
-          script: |
-            export ENV=prod
-            docker-compose -f ~/tibiknini/docker-compose.yml pull
-            docker-compose -f ~/tibiknini/docker-compose.yml up -d

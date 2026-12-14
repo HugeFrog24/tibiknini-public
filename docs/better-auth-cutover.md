@@ -1,5 +1,8 @@
 # Better Auth cutover
 
+This document records the earlier staged cutover. The current Compose runtime
+has no Django service or auth bridge; see `docs/django-runtime-retirement.md`.
+
 The React Router server now owns sign-in, sign-out, password change, and
 password reset under `/api/better-auth/`. The public Django API was retired in
 `docs/legacy-api-retirement.md`. Django keeps the archived content, profile,
@@ -12,28 +15,25 @@ changes take effect on the next request.
 ## First setup and persistent files
 
 The web wizard remains the configuration path. Compose mounts `./config` at
-`/config` in Django and React Router. The wizard writes `backend.env` there;
-React Router reads its PostgreSQL connection values. On first auth use, the
-frontend generates `better-auth-secret` and `auth-bridge-secret` in the same
-bind directory. Keep that directory private, backed up, and outside Git.
-On Linux, make the directory writable by Django's UID 999 before first setup.
-The existing PostgreSQL, Redis, media, and static mounts are unchanged by this
-cutover; migrating their named volumes to host bind mounts remains a separate
-data migration.
+`/config` in React Router, presence, and the mail worker. The wizard writes
+`backend.env` there; React Router reads its PostgreSQL connection values. On
+first auth use, the frontend generates `better-auth-secret` in the same bind
+directory. Keep that directory private, backed up, and outside Git. Make it
+writable by the frontend container before first setup. The production
+PostgreSQL and media named volumes still need a separate bind-mount migration.
 
 For an **existing** installation, copy the running Django container's
 `/usr/src/app/.env` to `./config/backend.env` before replacing that container.
 Preserve the original file and check that the copy contains the wizard's
-database and reCAPTCHA values. Give UID 999 write access to the copy and
-directory. Starting without this copy can make completed setup appear
-unfinished. The React Router service must be able to reach the same database
-as Django. The production frontend port is internal to Compose; Nginx routes
+database and reCAPTCHA values. Starting without this copy can make completed
+setup appear unfinished. The React Router service must be able to reach the
+database. The production frontend port is internal to Compose; Nginx routes
 auth requests to it and blocks `/internal/` from public access.
 
-Run Django migrations before enabling traffic or Celery workers. Migration
-`users.0016` also revokes Better Auth sessions for raw SQL deactivation, so a
-later reactivation cannot revive an old session. The production Celery worker
-and beat use the same cutover, domain, Redis, and media settings as Django.
+For a restored 2024 archive, run the offline Django migration sequence in
+`docs/backup-replay.md` before enabling traffic. Migration `users.0016` also
+revokes Better Auth sessions for raw SQL deactivation, so a later reactivation
+cannot revive an old session. Normal Compose profiles have no Celery worker.
 
 The first request after a **fresh** web setup creates Better Auth's initial
 tables. If tables already exist and the pinned Better Auth version requires a
@@ -125,9 +125,9 @@ submissions and reason loading have moved too; see
 are also on React Router; see `docs/staff-moderation-cutover.md`. The
 notification inbox and preferences have moved too; see
 `docs/notification-inbox-cutover.md`. Public profiles and follows have moved
-too; see `docs/profile-follow-cutover.md`. Remaining unification work includes
-the internal Django HTTP session bridge, media/storage ownership, and
-restored-release validation before retiring Django. Admin
+too; see `docs/profile-follow-cutover.md`. Remaining data portability work
+includes an independent archived-backup migration path, production media bind
+mounts, and restored-release validation. Admin
 inspection and maintenance now run through `/manage`; see
 `docs/admin-migration.md`. Presence and its
 WebSocket session check have moved to Node; see `docs/presence-cutover.md`. Account deletion

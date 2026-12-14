@@ -16,9 +16,6 @@ REPO = Path(__file__).absolute().parents[1]
 SKIP_DIRS = {".git", "__pycache__", "media", "staticfiles", "node_modules", "build"}
 SKIP_FILES = {".env", "requirements.lock", "Dockerfile"}
 SYNC_RULES = {
-    "backend": [
-        ("django-dev", "/usr/src/app"),
-    ],
     "frontend/app": [("frontend-dev", "/app/app")],
     "frontend/presence": [("presence-dev", "/app/presence")],
     "frontend/mail": [("mail-worker-dev", "/app/mail")],
@@ -31,7 +28,7 @@ SYNC_RULES = {
     "nginx/nginx.conf.dev": [("nginx-dev", "/etc/nginx/conf.d/default.conf.template")],
     "nginx/gateway-error.html": [("nginx-dev", "/var/www/html/_gateway-error.html")],
 }
-RESTART_ON_SYNC = {"django-dev", "presence-dev", "mail-worker-dev"}
+RESTART_ON_SYNC = {"presence-dev", "mail-worker-dev"}
 RESTART_FILES = {
     "frontend/vite.config.ts",
     "frontend/react-router.config.ts",
@@ -39,8 +36,6 @@ RESTART_FILES = {
     "nginx/gateway-error.html",
 }
 REBUILD_RULES = {
-    "backend/requirements.lock": ["django-dev"],
-    "backend/Dockerfile": ["django-dev"],
     "frontend/package.json": ["frontend-dev", "presence-dev", "mail-worker-dev"],
     "frontend/package-lock.json": ["frontend-dev", "presence-dev", "mail-worker-dev"],
     "frontend/Dockerfile.dev": ["frontend-dev", "presence-dev", "mail-worker-dev"],
@@ -120,7 +115,7 @@ def apply_changes(project, changes):
         run("docker", "compose", "-p", project, "--profile", "dev", "up", "-d", "--build", *services)
 
     restart = set()
-    if rebuild & {"django-dev", "frontend-dev", "presence-dev"} and "nginx-dev" not in rebuild:
+    if rebuild & {"frontend-dev", "presence-dev"} and "nginx-dev" not in rebuild:
         # Nginx resolves upstream container addresses when it starts.
         restart.add("nginx-dev")
     for source in changes:

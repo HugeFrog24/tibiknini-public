@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { createFixtureRunner } from './fixture-client.mjs';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
@@ -6,7 +6,6 @@ import assert from 'node:assert/strict';
 const requireFrontend = createRequire(new URL('../frontend/package.json', import.meta.url));
 const { Pool } = requireFrontend('pg');
 const base = process.env.E2E_BASE_URL ?? 'https://boger.dev';
-const django = process.env.E2E_DJANGO_CONTAINER ?? 'tibiknini-restore-deploy-django-1';
 const tag = randomBytes(5).toString('hex');
 const password = `${randomBytes(18).toString('base64url')}A9!`;
 const users = Object.fromEntries(['reader', 'author', 'staff', 'superuser'].map((role) => [role, {
@@ -16,16 +15,10 @@ const users = Object.fromEntries(['reader', 'author', 'staff', 'superuser'].map(
 const pool = new Pool({ host: process.env.E2E_DB_HOST ?? '127.0.0.1',
   port: Number(process.env.E2E_DB_PORT ?? 15443), database: 'restored_site',
   user: process.env.E2E_DB_USER ?? 'rehearsal', password: process.env.E2E_DB_PASSWORD ?? 'rehearsal-only-password' });
-execFileSync('docker', ['cp', new URL('./e2e_auth_fixture.py', import.meta.url).pathname.replace(/^\/(?:[A-Za-z]:)/, (s) => s.slice(1)), `${django}:/tmp/e2e_auth_fixture.py`]);
-function fixture(action, options = {}) {
-  const output = execFileSync('docker', ['exec', '-i', django, 'python', 'manage.py', 'shell', '-c',
-    "exec(open('/tmp/e2e_auth_fixture.py').read())"], {
-    input: JSON.stringify({ action, ...options }), encoding: 'utf8', timeout: 30000,
-  });
-  const marker = output.split(/\r?\n/).find((line) => line.startsWith('E2E_JSON='));
-  if (!marker) throw new Error(output);
-  return JSON.parse(marker.slice(9));
-}
+const fixture = createFixtureRunner({
+  container: process.env.E2E_FIXTURE_CONTAINER ?? 'tibiknini-restore-deploy-frontend-1',
+  env: { E2E_ISOLATED_STACK: 'tibiknini-restore-deploy' },
+});
 class CookieJar {
   cookies = new Map();
   capture(response) {
@@ -129,23 +122,6 @@ try {
   const retried = await request(jar, '/content/posts', 'POST', retryBody, retryKey);
   assert.equal(retried.status, 201, retried.text);
   console.log('PASS: failed publish rolls back its receipt and same-key retry succeeds');
-  const retiredId = await post(jar, `Retired task survivor ${tag}`);
-  const owner = await pool.query('SELECT id FROM users_customuser WHERE username = $1', [users.author.username]);
-  const before = await pool.query('SELECT xmin::text AS version FROM blog_blogpost WHERE id = $1', [retiredId]);
-  const retiredTasks = execFileSync('docker', ['exec', '-i', django, 'python', 'manage.py', 'shell', '-c',
-    "import json,sys; from blog.tasks import process_blog_post_creation as c,process_blog_post_update as u,process_blog_post_deletion as x; d=json.load(sys.stdin); print('RACE_RESULT='+json.dumps([c.run(d['author_id'],d['post_data']),c.run(d['author_id'],d['post_data'],d['key']),u.run(d['id'],d['author_id'],{'title':'Forbidden update'},d['version']),x.run(d['id'],d['author_id'],d['version'])]))"], {
-    input: JSON.stringify({ id: retiredId, author_id: Number(owner.rows[0].id),
-      version: before.rows[0].version, key: randomUUID(),
-      post_data: { title: `Forbidden create ${tag}`, content: 'Draft body', is_draft: true } }),
-    encoding: 'utf8', timeout: 30000,
-  });
-  const taskLine = retiredTasks.split(/\r?\n/).find((line) => line.startsWith('RACE_RESULT='));
-  assert.deepEqual(JSON.parse(taskLine.slice(12)).map((item) => item.success), [false, false, false, false]);
-  assert.equal((await pool.query('SELECT title FROM blog_blogpost WHERE id = $1', [retiredId])).rows[0].title,
-    `Retired task survivor ${tag}`);
-  assert.equal((await pool.query('SELECT count(*)::int AS n FROM blog_blogpost WHERE title = $1',
-    [`Forbidden create ${tag}`])).rows[0].n, 0);
-  console.log('PASS: queued legacy post tasks cannot create, edit, or delete');
 
   const deleteId = await post(jar, `Delete race ${tag}`);
   const lock = await pool.connect();

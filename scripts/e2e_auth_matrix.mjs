@@ -1,14 +1,10 @@
-// Run against an explicitly marked disposable stack: node scripts/e2e_auth_matrix.mjs
+import { createFixtureRunner } from "./fixture-client.mjs";
+// Historical matrix for the retired Django API. Current gateway assertions use focused suites.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 
-const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const base = process.env.E2E_BASE_URL || "http://127.0.0.1:8080";
 const mailpit = process.env.E2E_MAILPIT_URL || "http://127.0.0.1:8025";
-const django = process.env.E2E_DJANGO_CONTAINER || "tibiknini-dev-django-dev-1";
 const tag = randomBytes(5).toString("hex");
 const password = `${randomBytes(18).toString("base64url")}A9!`;
 const users = Object.fromEntries(["reader", "author", "staff", "superuser"].map((role) => [role, {
@@ -18,17 +14,7 @@ const users = Object.fromEntries(["reader", "author", "staff", "superuser"].map(
 const deletee = { username: `e2edel${tag}`, email: `e2e-delete-${tag}@example.test`, password };
 const heldSockets = [];
 
-execFileSync("docker", ["cp", join(root, "scripts", "e2e_auth_fixture.py"), `${django}:/tmp/e2e_auth_fixture.py`]);
-
-function fixture(action, options = {}) {
-  const output = execFileSync("docker", ["exec", "-i", django, "python", "manage.py", "shell", "-c",
-    "exec(open('/tmp/e2e_auth_fixture.py').read())"], {
-    input: JSON.stringify({ action, ...options }), encoding: "utf8", timeout: 30000,
-  });
-  const marker = output.split(/\r?\n/).find((line) => line.startsWith("E2E_JSON="));
-  if (!marker) throw new Error(`Fixture ${action} returned no result: ${output.slice(-500)}`);
-  return JSON.parse(marker.slice("E2E_JSON=".length));
-}
+const fixture = createFixtureRunner();
 
 class CookieJar {
   cookies = new Map();

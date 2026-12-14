@@ -20,7 +20,8 @@ The reset and sign-in handlers hold the legacy user row lock through Better Auth
 
 The `users.tests` suite now uses the current namespaced routes and follow API, supplies `CustomUser` fixtures, and checks both the image field and stored file after deletion. Its test package is discoverable, and its user signals cannot enqueue welcome mail into the running Redis stack. CAPTCHA tests explicitly select legacy-login mode and a temporary setup path, so the combined `users.tests api.tests` run passes with the normal cutover-enabled environment: 53 tests on the disposable development database.
 
-Verification commands:
+Historical verification commands from the staged cutover (the current dev
+profile no longer starts a Django container):
 
 ```text
 docker exec tibiknini-dev-django-dev-1 python manage.py test users.tests api.tests

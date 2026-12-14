@@ -9,7 +9,6 @@ services:
     ports:
       - "80:80"
     volumes:
-      - static_volume:/var/www/staticfiles
       - media_volume:/var/www/media
     depends_on:
       frontend:
@@ -35,7 +34,6 @@ services:
       - "127.0.0.1:${DEV_WEB_PORT:-8080}:80"
     volumes:
       - ${DEV_DATA_DIR:-./dev-data}/media:/var/www/media:ro
-      - ${DEV_DATA_DIR:-./dev-data}/static:/var/www/staticfiles:ro
     depends_on:
       frontend-dev:
         condition: service_healthy
@@ -56,96 +54,6 @@ services:
         - action: sync
           path: ./frontend/public
           target: /var/www/html
-
-  django:
-    build:
-      context: .
-      dockerfile: backend/Dockerfile
-      target: production
-    profiles: ["prod"]
-    volumes:
-      - static_volume:/usr/src/app/staticfiles
-      - media_volume:/var/www/media
-      - ./config:/config
-    environment:
-      DEBUG: "False"
-      DOMAIN_NAME: ${DOMAIN_NAME:-boger.dev}
-      MEDIA_PATH: /var/www/media
-      POSTGRES_DB: tibiknini
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_HOST: postgres
-      POSTGRES_PORT: 5432
-      SETUP_CONFIG_DIR: /config
-      BETTER_AUTH_CUTOVER: "true"
-    secrets:
-      - django_secret_key
-    depends_on:
-      postgres:
-        condition: service_healthy
-    command: sh -c "python manage.py collectstatic --noinput && exec daphne -b 0.0.0.0 -p 8000 backend.asgi:application"
-    healthcheck:
-      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 2).close()"]
-      interval: 5s
-      timeout: 3s
-      retries: 12
-      start_period: 10s
-    networks:
-      - app_network
-    restart: always
-
-  django-dev:
-    build:
-      context: .
-      dockerfile: backend/Dockerfile
-      target: development
-    profiles: ["dev"]
-    environment:
-      DEBUG: "True"
-      DOMAIN_NAME: localhost
-      DEV_WEB_PORT: ${DEV_WEB_PORT:-8080}
-      MEDIA_PATH: /usr/src/app/media
-      DJANGO_SETTINGS_MODULE: "backend.settings"
-      POSTGRES_DB: tibiknini_dev
-      POSTGRES_USER: tibiknini_dev
-      POSTGRES_PASSWORD: dev-only-password
-      POSTGRES_HOST: postgres-dev
-      POSTGRES_PORT: 5432
-      SETUP_CONFIG_DIR: /config
-      BETTER_AUTH_CUTOVER: "true"
-      AUTH_BRIDGE_URL: http://frontend-dev:5173/internal/auth/session
-    volumes:
-      - ${DEV_DATA_DIR:-./dev-data}/config:/config
-      - ${DEV_DATA_DIR:-./dev-data}/media:/usr/src/app/media
-      - ${DEV_DATA_DIR:-./dev-data}/static:/usr/src/app/staticfiles
-    command: sh -c "python manage.py collectstatic --noinput && exec daphne -b 0.0.0.0 -p 8000 backend.asgi:application"
-    networks:
-      - app_network
-    depends_on:
-      postgres-dev:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 2).close()"]
-      interval: 5s
-      timeout: 3s
-      retries: 12
-      start_period: 10s
-    develop:
-      watch:
-        - action: sync+restart
-          path: ./backend
-          target: /usr/src/app
-          ignore:
-            - __pycache__/
-            - staticfiles/
-            - media/
-            - .env
-            - requirements.lock
-            - Dockerfile
-        - action: rebuild
-          path: ./backend/requirements.lock
-        - action: rebuild
-          path: ./backend/Dockerfile
 
   frontend:
     build:
@@ -432,7 +340,6 @@ services:
       - app_network
 
 volumes:
-  static_volume:
   media_volume:
   redis_data:
   postgres_data:
@@ -440,7 +347,3 @@ volumes:
 networks:
   app_network:
     driver: bridge
-
-secrets:
-  django_secret_key:
-    file: ./secrets/django_secret_key.txt

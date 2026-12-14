@@ -37,7 +37,9 @@ For a restored or still running deployment, start **only Redis** if needed:
 
 ```sh
 docker compose --profile prod --profile legacy-redis-prod up -d redis
-docker compose --profile prod exec -T django python audit_celery_redis.py \
+docker build --target development -f backend/Dockerfile -t tibiknini-legacy-audit .
+docker run --rm --network YOUR_COMPOSE_PROJECT_app_network --entrypoint python \
+  tibiknini-legacy-audit audit_celery_redis.py \
   --url redis://redis:6379/0 --require-empty-broker
 ```
 
@@ -49,8 +51,9 @@ exit before the audit can run. Set `LEGACY_REDIS_IMAGE=redis:8-alpine` for an
 archive that needs Redis 8, then revert to the image expected by that store's
 owner after inspection. The normal profiles do not start Redis.
 
-For the bind-mounted development broker, use `legacy-redis-dev`, `django-dev`,
-and `redis-dev` with `redis://redis-dev:6379/0`. Inspect the old worker's
+For the bind-mounted development broker, use `legacy-redis-dev` and
+`redis-dev` with `redis://redis-dev:6379/0`. Run the audit image on the dev
+Compose network. Inspect the old worker's
 `active`, `reserved`, and `scheduled` states before shutting it down; stop beat
 first so it cannot enqueue more tasks. Use a warm worker shutdown. Do not start
 an old worker against a restored broker until the queued task types and their

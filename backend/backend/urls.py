@@ -19,10 +19,8 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.urls import include, path
 from django.views.generic import TemplateView
-from api.views import InternalCaptchaRecoveryView
 
 urlpatterns = [
-    path("internal/setup/captcha-recovery/", InternalCaptchaRecoveryView.as_view()),
     path("", TemplateView.as_view(template_name="frontend/build/index.html")),
     path("api/", include("api.urls")),
 ]

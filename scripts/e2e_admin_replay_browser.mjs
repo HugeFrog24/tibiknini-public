@@ -1,4 +1,5 @@
 // Administration smoke test against the isolated September archive clone.
+import { createFixtureRunner } from "./fixture-client.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -10,7 +11,6 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const requireGlobal = createRequire(join(process.env.APPDATA, "npm", "package.json"));
 const { chromium } = requireGlobal("playwright");
 const base = "http://127.0.0.1:5186";
-const django = "tibiknini-dev-django-dev-1";
 const postgres = "tibiknini-dev-postgres-dev-1";
 const frontend = "tibiknini-setup-restore-entry";
 const tag = randomBytes(5).toString("hex");
@@ -23,15 +23,9 @@ function db(sql) {
     "-U", "tibiknini_dev", "-d", "tibiknini_setup_restore_scratch", "-Atc", sql],
   { encoding: "utf8", timeout: 30000 }).trim();
 }
-function fixture(action) {
-  const output = execFileSync("docker", ["exec", "-i", "-e", "SETUP_CONFIG_DIR=",
-    "-e", "POSTGRES_DB=tibiknini_setup_restore_scratch", "-e", "E2E_ADMIN_REPLAY=1",
-    django, "python", "manage.py", "shell", "-c", "exec(open('/tmp/e2e_admin_replay_fixture.py').read())"],
-  { input: JSON.stringify({ action, username, password }), encoding: "utf8", timeout: 30000 });
-  const marker = output.split(/\r?\n/).find((line) => line.startsWith("E2E_JSON="));
-  if (!marker) throw new Error(output);
-  return JSON.parse(marker.slice(9));
-}
+const runFixture = createFixtureRunner({ mode: "admin_replay",
+  env: { POSTGRES_DB: "tibiknini_setup_restore_scratch", E2E_ADMIN_REPLAY: "1" } });
+const fixture = (action) => runFixture(action, { username, password, tag, usernames: [username] });
 async function visit(page, path) {
   for (let attempt = 0; attempt < 3; attempt++) {
     try { return await page.goto(`${base}${path}`, { waitUntil: "networkidle" }); }
@@ -45,8 +39,6 @@ async function visit(page, path) {
 assert.equal(db("SELECT count(*) FROM users_customuser"), "3");
 assert.equal(db("SELECT count(*) FROM blog_blogpost"), "10");
 assert.equal(db("SELECT captcha_mode FROM core_siteinfo ORDER BY id LIMIT 1"), "recaptcha");
-execFileSync("docker", ["cp", join(root, "scripts", "e2e_admin_replay_fixture.py"),
-  `${django}:/tmp/e2e_admin_replay_fixture.py`]);
 if (process.env.E2E_SYNC_REPLAY === "1") {
   execFileSync("docker", ["cp", `${join(root, "frontend", "app")}\\.`, `${frontend}:/app/app`]);
   execFileSync("docker", ["restart", frontend]);

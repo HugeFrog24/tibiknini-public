@@ -24,7 +24,6 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 SETUP_CONFIG_DIR = os.getenv("SETUP_CONFIG_DIR")
 if SETUP_CONFIG_DIR:
     load_dotenv(Path(SETUP_CONFIG_DIR) / "backend.env", override=True)
-AUTH_BRIDGE_URL = os.getenv("AUTH_BRIDGE_URL", "http://frontend:3000/internal/auth/session")
 BETTER_AUTH_CUTOVER = os.getenv("BETTER_AUTH_CUTOVER", "False") in ("true", "True", "TRUE")
 
 # Quick-start development settings - unsuitable for production
@@ -260,7 +259,7 @@ REST_FRAMEWORK = {
     # Nginx appends the client address as the final X-Forwarded-For hop.
     "NUM_PROXIES": 1,
     "DEFAULT_AUTHENTICATION_CLASSES": (
-        "api.authentication.BetterAuthSessionAuthentication",
+        "rest_framework.authentication.SessionAuthentication",
     ),
     "DEFAULT_RENDERER_CLASSES": ("rest_framework.renderers.JSONRenderer",),
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",

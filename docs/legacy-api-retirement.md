@@ -4,8 +4,8 @@ Both Nginx profiles reserve `/api/better-auth/` for the React Router server
 and return JSON `410 Gone` for `/api` and every other `/api/` path. The retired
 response has `Cache-Control: no-store`; it does not depend on Django or a
 completed web setup. Nginx no longer waits for Django to become healthy.
-The Django API remains inside the Django container for historical inspection,
-but it is no longer available through the public gateway.
+The normal Compose profiles no longer start a Django container. The archived
+Python code remains in `backend/` for offline backup replay work.
 
 | Former Django API purpose | Current public path |
 | --- | --- |
@@ -23,10 +23,10 @@ exercises retired Django endpoints and is an archival regression tool; its
 legacy API assertions are no longer a release gate. Use the focused React
 Router matrices and an Nginx smoke check for current behavior.
 
-The next Django retirement batch can remove the container and its internal
-auth bridge once any remaining migration or inspection workflows are moved.
+The internal Django session bridge and code that creates or reads its shared
+secret have been removed. Existing secret files are left untouched.
 Database table names and archived SQL replay compatibility do not change in
-this gateway cutover.
+this runtime cutover. See `docs/django-runtime-retirement.md`.
 
 Nginx's [location selection rules](https://nginx.org/en/docs/http/ngx_http_core_module.html#location)
 give `/api/better-auth/` precedence over `/api/`; `^~` also prevents a later
