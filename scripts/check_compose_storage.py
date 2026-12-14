@@ -46,7 +46,7 @@ def check_mounts(config: dict, expected: dict[str, dict[str, tuple[str, bool]]])
 def main() -> None:
     prod = compose("prod")
     check_mounts(prod, {
-        "nginx": {"/var/www/media": ("/media", True)},
+        "nginx": {"/var/www/media": ("/media", True), "/etc/nginx/tls": ("/tls", True)},
         "frontend": {"/config": ("/config", False), "/var/www/media": ("/media", False)},
         "presence": {"/config": ("/config", False)},
         "mail-worker": {"/config": ("/config", False)},

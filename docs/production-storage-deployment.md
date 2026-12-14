@@ -2,8 +2,8 @@
 
 The production Compose profile stores all mutable state under one host path:
 `PROD_DATA_DIR` (default `/srv/tibiknini-data`). Its `config`, `media`,
-`postgres`, and optional `redis-archive` directories are bind mounted. Nginx
-reads media through a read-only mount. Static assets are built into the Nginx
+`postgres`, `tls`, and optional `redis-archive` directories are bind mounted. Nginx
+reads media and TLS files through read-only mounts. Static assets are built into the Nginx
 image, and the mail queue is in PostgreSQL. No production service declares a
 Docker named or anonymous volume.
 
@@ -30,7 +30,7 @@ read -rsp 'PostgreSQL bootstrap password: ' PROD_DB_PASSWORD
 printf '\n'
 export PROD_DB_PASSWORD
 sudo install -d -m 0755 "$PROD_DATA_DIR" "$PROD_DATA_DIR/media"
-sudo install -d -m 0700 "$PROD_DATA_DIR/config" "$PROD_DATA_DIR/postgres" "$PROD_DATA_DIR/redis-archive"
+sudo install -d -m 0700 "$PROD_DATA_DIR/config" "$PROD_DATA_DIR/postgres" "$PROD_DATA_DIR/redis-archive" "$PROD_DATA_DIR/tls"
 ```
 
 The `postgres` directory must be empty for a new installation. Check the path
@@ -55,7 +55,9 @@ auth secret is generated there on first auth use. Keep that directory private
 and include it in host backups.
 
 `prod-storage-check` must exit successfully before PostgreSQL or the optional
-Redis archive starts. The gate checks the marker and all four directories.
+Redis archive starts. The gate checks the marker and all five directories.
+Production Nginx additionally requires `tls/fullchain.pem` and `tls/privkey.pem`;
+follow [SSL_SETUP.md](SSL_SETUP.md) before starting the profile.
 `prod-db-check` also requires a non-placeholder bootstrap password before
 PostgreSQL starts; inspecting an old Redis archive does not require it.
 Bind mounts also set `create_host_path: false`; the gate is necessary because
@@ -112,7 +114,7 @@ and preserve `backend.env` and `better-auth-secret` if present.
    `docker compose -f OLD_COMPOSE_FILE -p PROJECT down` **without `-v`**.
    Confirm PostgreSQL and Redis are stopped. Keep all old named volumes
    untouched.
-3. Create the four destination directories as above. Verify each destination
+3. Create the five destination directories as above. Verify each destination
    is empty. Copy the stopped PostgreSQL 15 data directory and media files to
    the host bind directories, preserving ownership and modes. The source
    volume names below must be replaced with the inspected exact names:
@@ -162,9 +164,9 @@ and preserve `backend.env` and `better-auth-secret` if present.
    docker inspect "$(docker compose -p PROJECT ps -q nginx)" --format '{{range .Mounts}}{{println .Type .Source .Destination .RW}}{{end}}'
    ```
 
-   Verify PostgreSQL health, `/setup` completion, login, post and profile
+   Verify PostgreSQL health, `/setup` completion, HTTPS login, post and profile
    images, and a restart with the same files and session. Verify an actual
-   backup and restore plan for all four host directories. Keep old named
+   backup and restore plan for all five host directories. Keep old named
    volumes and the logical backup until the new installation is accepted.
 
 If validation fails before new writes, stop the new project without `-v` and

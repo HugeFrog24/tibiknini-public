@@ -7,11 +7,18 @@ services:
         ENVIRONMENT: prod
     profiles: ["prod"]
     ports:
-      - "80:80"
+      - "${PROD_HTTP_BIND:-80:80}"
+      - "${PROD_HTTPS_BIND:-443:443}"
     volumes:
       - type: bind
         source: ${PROD_DATA_DIR:-/srv/tibiknini-data}/media
         target: /var/www/media
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${PROD_DATA_DIR:-/srv/tibiknini-data}/tls
+        target: /etc/nginx/tls
         read_only: true
         bind:
           create_host_path: false
@@ -26,7 +33,7 @@ services:
       - app_network
     restart: always
     environment:
-      - SERVER_NAME=${SERVER_NAME:-_}  # Default to catch-all if not set
+      - SERVER_NAME=${DOMAIN_NAME:-boger.dev}
 
   nginx-dev:
     build:
@@ -345,7 +352,8 @@ services:
         test -d /storage/config &&
         test -d /storage/media &&
         test -d /storage/postgres &&
-        test -d /storage/redis-archive
+        test -d /storage/redis-archive &&
+        test -d /storage/tls
     volumes:
       - type: bind
         source: ${PROD_DATA_DIR:-/srv/tibiknini-data}

@@ -1,6 +1,26 @@
 server {
-    listen 80;
+    listen 80 default_server;
+    server_name _;
+    return 308 https://${SERVER_NAME}$request_uri;
+}
+
+server {
+    listen 443 ssl default_server;
+    ssl_reject_handshake on;
+    return 421;
+}
+
+server {
+    listen 443 ssl;
     server_name ${SERVER_NAME};
+    ssl_certificate /etc/nginx/tls/fullchain.pem;
+    ssl_certificate_key /etc/nginx/tls/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:TLS:10m;
+    ssl_session_tickets off;
+    add_header Strict-Transport-Security "max-age=300" always;
+
+    if ($host != ${SERVER_NAME}) { return 421; }
     client_max_body_size 3m;
 
     location /static/ {
@@ -38,12 +58,14 @@ server {
     location = /api {
         default_type application/json;
         add_header Cache-Control "no-store" always;
+        add_header Strict-Transport-Security "max-age=300" always;
         return 410 '{"detail":"This API has been retired."}';
     }
 
     location ^~ /api/ {
         default_type application/json;
         add_header Cache-Control "no-store" always;
+        add_header Strict-Transport-Security "max-age=300" always;
         return 410 '{"detail":"This API has been retired."}';
     }
 
