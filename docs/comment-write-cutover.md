@@ -30,8 +30,9 @@ Creation and edits run the existing moderation rules before commit, store an
 analysis row, and immediately hide critical content. Hidden comments are
 excluded from readers. Visible new comments create the post author's in-app
 notification in the same transaction, honoring the existing preference and
-skipping self-comments. Configured SMTP email and auto-hide notices are sent
-after commit; delivery failure is logged and does not undo the comment.
+skipping self-comments. Email and auto-hide notices enter the PostgreSQL
+outbox in the same transaction and are delivered by the Node mail worker;
+see `docs/mail-notification-cutover.md`.
 Deletion also removes the comment's analysis and notification rows. Direct
 post deletion performs the same cleanup for its comments.
 

@@ -447,6 +447,35 @@ services:
       retries: 12
     restart: always
 
+  mail-worker:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    profiles: ["prod"]
+    command: ["node", "mail/worker.mjs"]
+    volumes:
+      - ./config:/config
+    environment:
+      NODE_ENV: production
+      SETUP_CONFIG_DIR: /config
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: tibiknini
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    networks:
+      - app_network
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3002/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: always
+    stop_grace_period: 30s
+
   presence-dev:
     build:
       context: ./frontend
@@ -475,6 +504,44 @@ services:
         - action: sync+restart
           path: ./frontend/presence
           target: /app/presence
+        - action: rebuild
+          path: ./frontend/package.json
+        - action: rebuild
+          path: ./frontend/package-lock.json
+
+  mail-worker-dev:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.dev
+    profiles: ["dev"]
+    command: ["node", "mail/worker.mjs"]
+    volumes:
+      - ${DEV_DATA_DIR:-./dev-data}/config:/config
+    environment:
+      NODE_ENV: development
+      SETUP_CONFIG_DIR: /config
+      POSTGRES_HOST: postgres-dev
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: tibiknini_dev
+      POSTGRES_USER: tibiknini_dev
+      POSTGRES_PASSWORD: dev-only-password
+    networks:
+      - app_network
+    depends_on:
+      postgres-dev:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3002/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: always
+    stop_grace_period: 30s
+    develop:
+      watch:
+        - action: sync+restart
+          path: ./frontend/mail
+          target: /app/mail
         - action: rebuild
           path: ./frontend/package.json
         - action: rebuild

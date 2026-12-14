@@ -3,6 +3,7 @@ import { getSetupStatus } from "../setup/setup-config.server";
 import { getReadyAuth, importLegacyUser } from "../auth/auth.server";
 import { verifyCaptcha } from "../auth/captcha.server";
 import { validateNewPassword } from "../auth/password-policy";
+import { enqueuePasswordChanged } from "../mail/system-notifications.server";
 
 async function setupComplete() {
   return (await getSetupStatus()).status === "complete";
@@ -42,6 +43,12 @@ async function handle(request: Request) {
     request = new Request(request, { body: JSON.stringify(body) });
   }
   if (request.method === "POST" && pathname.endsWith("/request-password-reset")) {
+    const smtp = await pool.query<{ ready: boolean }>(`SELECT EXISTS (
+      SELECT 1 FROM core_smtpsettings WHERE host <> '' AND from_email <> ''
+    ) AS ready`);
+    if (!smtp.rows[0].ready) {
+      return Response.json({ message: "Password reset email is not configured" }, { status: 503 });
+    }
     const body = await request.json();
     if (typeof body.email !== "string") return Response.json({ message: "Invalid email" }, { status: 400 });
     const user = await importLegacyUser("email", body.email);
@@ -103,6 +110,7 @@ async function handle(request: Request) {
           "UPDATE users_customuser SET password_change_required = false, password = '!', password_changed_date = now() WHERE uuid::text = $1",
           [rows[0].value],
         );
+        await enqueuePasswordChanged(client, rows[0].value);
       }
       await client.query("COMMIT");
       return response;
@@ -138,10 +146,19 @@ async function handle(request: Request) {
   const response = await auth.handler(request);
   if (response.ok && request.method === "POST" && pathname.endsWith("/change-password") && authenticatedAuthUserId) {
     // Better Auth now owns the credential; the old Django hash must stop working.
-    await pool.query(
-      "UPDATE users_customuser SET password = '!', password_changed_date = now() WHERE uuid::text = $1",
-      [authenticatedAuthUserId],
-    );
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(
+        "UPDATE users_customuser SET password = '!', password_changed_date = now() WHERE uuid::text = $1",
+        [authenticatedAuthUserId],
+      );
+      await enqueuePasswordChanged(client, authenticatedAuthUserId);
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally { client.release(); }
   }
   return response;
 }

@@ -1,12 +1,12 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { existsSync, linkSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { betterAuth } from "better-auth";
 import { getMigrations } from "better-auth/db/migration";
 import { username } from "better-auth/plugins";
 import { parse } from "dotenv";
-import nodemailer from "nodemailer";
 import { ensureContentSchema } from "../content/schema.server";
+import { enqueueMail, ensureMailOutbox } from "../mail/outbox.server";
 import { Pool } from "pg";
 import { hashCompatiblePassword, verifyCompatiblePassword } from "./password.server";
 
@@ -76,29 +76,22 @@ function createAuth() {
       disableSignUp: true,
       revokeSessionsOnPasswordReset: true,
       password: { hash: hashCompatiblePassword, verify: verifyCompatiblePassword },
-      sendResetPassword: async ({ user, url }) => {
-        // The SMTP sink or provider is chosen in the web setup wizard.
-        void (async () => {
-          const { rows } = await pool.query(
-            "SELECT host, port, username, password, use_tls, from_email FROM core_smtpsettings LIMIT 1",
-          );
-          const smtp = rows[0];
-          if (!smtp?.host || !smtp?.from_email) throw new Error("SMTP setup is incomplete");
-          const transport = nodemailer.createTransport({
-            host: smtp.host,
-            port: smtp.port,
-            secure: smtp.port === 465,
-            requireTLS: smtp.use_tls && smtp.port !== 465,
-            ignoreTLS: !smtp.use_tls,
-            auth: smtp.username ? { user: smtp.username, pass: smtp.password } : undefined,
+      sendResetPassword: async ({ user, url, token }) => {
+        // Better Auth creates the token before this callback. Persist the mail
+        // before responding; SMTP delivery happens in the separate worker.
+        const client = await pool.connect();
+        try {
+          const legacy = await client.query<{ id: string }>(
+            "SELECT id FROM users_customuser WHERE uuid::text = $1", [user.id]);
+          if (!legacy.rows[0]) throw new Error("Legacy user mapping is missing");
+          await enqueueMail(client, {
+            key: `password-reset:${createHash("sha256").update(token).digest("hex")}`,
+            to: user.email, subject: "Reset your password",
+            recipientUserId: Number(legacy.rows[0].id), requireActive: true,
+            body: `Use this link to reset your password:\n\n${url}\n\nIf you did not request this, ignore this email.`,
+            expiresAt: new Date(Date.now() + 60 * 60 * 1000),
           });
-          await transport.sendMail({
-            from: smtp.from_email,
-            to: user.email,
-            subject: "Reset your password",
-            text: `Use this link to reset your password:\n\n${url}\n\nIf you did not request this, ignore this email.`,
-          });
-        })().catch((error) => console.error("Password reset email delivery failed:", error));
+        } finally { client.release(); }
       },
     },
     plugins: [
@@ -152,6 +145,7 @@ export async function getReadyAuth() {
       )
     `);
       await ensureContentSchema(client);
+      await ensureMailOutbox(client);
       await client.query("COMMIT");
     } catch (error) {
       await client.query("ROLLBACK");

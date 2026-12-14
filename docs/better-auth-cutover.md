@@ -124,7 +124,7 @@ are also on React Router; see `docs/staff-moderation-cutover.md`. The
 notification inbox and preferences have moved too; see
 `docs/notification-inbox-cutover.md`. Public profiles and follows have moved
 too; see `docs/profile-follow-cutover.md`. Remaining unification work includes
-other notification producers, the legacy Django HTTP session bridge,
+the legacy Django HTTP session bridge,
 media storage, and administration before retiring Django. Presence and its
 WebSocket session check have moved to Node; see `docs/presence-cutover.md`. Account deletion
 and profile image cleanup now run in React Router; see `docs/account-cutover.md`. Public policy

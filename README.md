@@ -75,7 +75,8 @@ Enter these local infrastructure values in the web wizard:
 
 Compose Watch or `scripts/dev_watch.py` syncs `frontend/app` and
 `frontend/public` into the container; React Router/Vite then picks up edits
-without rebuilding. Presence service edits sync and restart its Node process.
+without rebuilding. Presence and mail worker edits sync and restart their Node
+processes. Email jobs persist in PostgreSQL; see `docs/mail-notification-cutover.md`.
 Backend edits restart Django, Celery worker, and Celery beat; Nginx
 configuration edits restart Nginx. Dependency and Dockerfile edits
 trigger an image rebuild. This keeps `node_modules` inside the image. Keep the

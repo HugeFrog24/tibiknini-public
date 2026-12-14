@@ -3,6 +3,7 @@ import type { PoolClient } from "pg";
 import { getReadyAuth } from "./auth.server";
 import { hashCompatiblePassword } from "./password.server";
 import { validateNewPassword } from "./password-policy";
+import { enqueueMail, siteTitle } from "../mail/outbox.server";
 export { requireFinishedSetup } from "../setup/setup-config.server";
 
 export class AccountInputError extends Error {
@@ -131,6 +132,13 @@ export async function registerAccount(input: Record<string, unknown>) {
       "INSERT INTO auth_legacy_user_map (legacy_user_id, auth_user_id) VALUES ($1, $2)",
       [legacyUserId, authUserId],
     );
+    const title = await siteTitle(client);
+    await enqueueMail(client, {
+      key: `welcome:${legacyUserId}`, to: values.email,
+      recipientUserId: Number(legacyUserId), requireActive: true,
+      subject: `Welcome to ${title}!`,
+      body: `Hello ${values.username},\n\nWelcome to ${title}!`,
+    });
     await client.query("COMMIT");
     return { id: legacyUserId, username: values.username };
   } catch (error) {

@@ -3,8 +3,8 @@ import type { PoolClient } from "pg";
 import { requireCurrentAccount } from "../auth/account.server";
 import { getReadyAuth } from "../auth/auth.server";
 import { dbId, parsePostId } from "./posts.server";
-import { analyzeComment, sendCommentAutoHideNotice } from "./moderation.server";
-import { insertCommentNotification, sendCommentNotificationEmail } from "./comment-notifications.server";
+import { analyzeComment, enqueueCommentAutoHideNotice } from "./moderation.server";
+import { insertCommentNotification } from "./comment-notifications.server";
 
 export class CommentInputError extends Error {
   constructor(public fields: Record<string, string>, public status = 400) {
@@ -129,7 +129,7 @@ export async function createComment(request: Request, rawPostId: string, input: 
       if (saved.rows[0].request_hash !== requestHash) {
         throw new CommentInputError({ idempotency_key: "Key already used for a different comment" }, 409);
       }
-      return { publicResult: saved.rows[0].result, notificationId: null, notice: null };
+      return saved.rows[0].result;
     }
     await reserveWrite(client, writer.id);
     const inserted = await client.query<{ id: string; pub_date: string }>(`
@@ -143,24 +143,20 @@ export async function createComment(request: Request, rawPostId: string, input: 
       success: true, comment_id: id, post_id: postId, content,
       hidden: moderation.auto_hide, created_at: formatDate(inserted.rows[0].pub_date),
     };
-    const notificationId = !moderation.auto_hide ? await insertCommentNotification(client, {
+    if (!moderation.auto_hide) await insertCommentNotification(client, {
       commentId: id, commenterId: account.id, commenterName: writer.username,
       content, contentTypeId: moderation.content_type_id, postId,
       postTitle: post.title, recipientId: dbId(post.author_id),
-    }) : null;
+      origin: request.headers.get("origin") || new URL(request.url).origin,
+    });
+    if (moderation.auto_hide) await enqueueCommentAutoHideNotice(client,
+      { userId: account.id, email: writer.email, commentId: id, moderation });
     await client.query(`INSERT INTO content_comment_create_receipt
         (requester_id, idempotency_key, request_hash, result) VALUES ($1, $2, $3, $4::jsonb)`,
     [writer.id, key, requestHash, JSON.stringify(publicResult)]);
-    return {
-      publicResult, notificationId,
-      notice: moderation.auto_hide ? { email: writer.email, commentId: id, moderation } : null,
-    };
+    return publicResult;
   });
-  if (result.notificationId) void sendCommentNotificationEmail(result.notificationId).catch((error) =>
-    console.error("Comment notification email failed:", error));
-  if (result.notice) void sendCommentAutoHideNotice(result.notice).catch((error) =>
-    console.error("Comment moderation notice failed:", error));
-  return result.publicResult;
+  return result;
 }
 
 export async function updateComment(request: Request, rawPostId: string, rawCommentId: string,
@@ -183,24 +179,23 @@ export async function updateComment(request: Request, rawPostId: string, rawComm
       throw new Response("Permission denied", { status: 403 });
     }
     await reserveWrite(client, writer.id);
-    if (old.content === content) return { publicResult: {
+    if (old.content === content) return {
       success: true, comment_id: id, post_id: postId, content, hidden: false,
-    }, notice: null };
+    };
     await client.query("UPDATE blog_comment SET content = $2 WHERE id = $1", [id, content]);
     const moderation = await analyzeComment(client, { id, content });
     if (moderation.auto_hide) {
       await client.query(`DELETE FROM notifications_notification
           WHERE content_type_id = $1 AND object_id = $2`, [moderation.content_type_id, id]);
+      await client.query("DELETE FROM mail_outbox WHERE dedupe_key LIKE $1 AND delivered_at IS NULL",
+        [`comment:${id}:%`]);
     }
-    return {
-      publicResult: { success: true, comment_id: id, post_id: postId, content,
-        hidden: moderation.auto_hide },
-      notice: moderation.auto_hide ? { email: old.author_email, commentId: id, moderation } : null,
-    };
+    if (moderation.auto_hide) await enqueueCommentAutoHideNotice(client,
+      { userId: dbId(old.author_id), email: old.author_email, commentId: id, moderation });
+    return { success: true, comment_id: id, post_id: postId, content,
+      hidden: moderation.auto_hide };
   });
-  if (result.notice) void sendCommentAutoHideNotice(result.notice).catch((error) =>
-    console.error("Comment moderation notice failed:", error));
-  return result.publicResult;
+  return result;
 }
 
 export async function deleteComment(request: Request, rawPostId: string, rawCommentId: string) {
@@ -228,6 +223,10 @@ export async function deleteComment(request: Request, rawPostId: string, rawComm
         WHERE content_type_id = $1 AND object_id = $2`, [type.rows[0].id, id]);
     await client.query(`DELETE FROM notifications_notification
         WHERE content_type_id = $1 AND object_id = $2`, [type.rows[0].id, id]);
+    await client.query("DELETE FROM mail_outbox WHERE dedupe_key LIKE $1 AND delivered_at IS NULL",
+      [`comment:${id}:%`]);
+    await client.query("DELETE FROM mail_outbox WHERE dedupe_key LIKE $1 AND delivered_at IS NULL",
+      [`auto-hide:comment:${id}:%`]);
     await client.query("DELETE FROM blog_comment WHERE id = $1", [id]);
     return { success: true, comment_id: id, post_id: postId };
   });

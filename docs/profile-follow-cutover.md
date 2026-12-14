@@ -20,12 +20,11 @@ preference checked in that transaction. The user lock also serializes a
 concurrent preference change with the follow. The new-follower inbox item links to
 the actor's profile.
 
-Email is sent after commit using the SMTP settings entered in the web wizard
-and the validated public request origin for its link. `email_follows` is
-independent of `inapp_follows`. Like the existing comment mail path, delivery
-is currently best effort after commit; a process failure at that moment can
-lose an email. A durable Node-side mail queue belongs in the later general
-notification-producer cutover.
+Email is queued in the follow transaction and delivered using the SMTP
+settings entered in the web wizard and the validated public request origin
+for its link. `email_follows` is independent of `inapp_follows`; the worker
+also checks the latest preference before delivery. See
+`docs/mail-notification-cutover.md`.
 
 When `BETTER_AUTH_CUTOVER` is enabled, Django's former follow write methods
 return 405 and its Follow admin is read-only. Legacy profile and follow reads

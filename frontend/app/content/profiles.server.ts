@@ -1,5 +1,5 @@
 import type { PoolClient } from "pg";
-import nodemailer from "nodemailer";
+import { enqueueMail, siteTitle } from "../mail/outbox.server";
 import { requireCurrentAccount } from "../auth/account.server";
 import { getReadyAuth } from "../auth/auth.server";
 import type { Follow } from "../types/user";
@@ -127,55 +127,12 @@ async function insertFollowNotification(client: PoolClient, followerId: number,
   return { notificationId: dbId(inserted.rows[0].id), email: preference.rows[0].email_follows };
 }
 
-async function sendFollowEmail(followerId: number, targetId: number, notificationId: number | null,
-  origin: string) {
-  const { pool } = await getReadyAuth();
-  const people = await pool.query<{
-    follower_name: string; target_name: string; email: string; email_follows: boolean;
-    email_sent: boolean | null;
-  }>(`
-    SELECT follower.username AS follower_name, target.username AS target_name,
-           target.email, COALESCE(pref.email_follows, true) AS email_follows,
-           n.email_sent
-    FROM users_customuser follower
-    JOIN users_customuser target ON target.id = $2 AND target.is_active = true
-    LEFT JOIN notifications_notificationpreference pref ON pref.user_id = target.id
-    LEFT JOIN notifications_notification n ON n.id = $3 AND n.recipient_id = target.id
-    WHERE follower.id = $1
-  `, [followerId, targetId, notificationId]);
-  const person = people.rows[0];
-  if (!person?.email || !person.email_follows || person.email_sent) return;
-  const smtp = await pool.query<{
-    host: string; port: number; username: string; password: string;
-    use_tls: boolean; from_email: string;
-  }>("SELECT host, port, username, password, use_tls, from_email FROM core_smtpsettings LIMIT 1");
-  const config = smtp.rows[0];
-  if (!config?.host || !config.from_email) return;
-  const site = await pool.query<{ site_title: string }>("SELECT site_title FROM core_siteinfo LIMIT 1");
-  const siteName = site.rows[0]?.site_title || "Our Platform";
-  const transport = nodemailer.createTransport({
-    host: config.host, port: config.port, secure: config.port === 465,
-    requireTLS: config.use_tls && config.port !== 465,
-    ignoreTLS: !config.use_tls,
-    auth: config.username ? { user: config.username, pass: config.password } : undefined,
-  });
-  await transport.sendMail({
-    from: config.from_email, to: person.email,
-    subject: `${person.follower_name} started following you on ${siteName}`,
-    text: `Hello ${person.target_name},\n\n${person.follower_name} started following you on ${siteName}.\n\n${origin}/users/${encodeURIComponent(person.follower_name)}`,
-  });
-  if (notificationId !== null) {
-    await pool.query("UPDATE notifications_notification SET email_sent = true WHERE id = $1", [notificationId]);
-  }
-}
-
 export async function setFollow(request: Request, rawUsername: string, followed: boolean) {
   const username = checkedUsername(rawUsername);
   const account = await requireCurrentAccount(request);
   const origin = request.headers.get("origin")!; // The action checked this against the public host.
   const { pool } = await getReadyAuth();
   const client = await pool.connect();
-  let email: { followerId: number; targetId: number; notificationId: number | null } | null = null;
   try {
     await client.query("BEGIN");
     const targetId = await lockUsers(client, account.id, username);
@@ -192,16 +149,32 @@ export async function setFollow(request: Request, rawUsername: string, followed:
       if (inserted.rows[0]) {
         const notice = await insertFollowNotification(client, account.id, account.username,
           targetId, dbId(inserted.rows[0].id));
-        if (notice.email) email = { followerId: account.id, targetId,
-          notificationId: notice.notificationId };
+        if (notice.email) {
+          const target = await client.query<{ email: string; username: string }>(
+            "SELECT email, username FROM users_customuser WHERE id = $1", [targetId]);
+          if (target.rows[0]?.email) {
+            const title = await siteTitle(client);
+            await enqueueMail(client, {
+              key: `follow:${inserted.rows[0].id}`,
+              to: target.rows[0].email, recipientUserId: targetId,
+              preference: "email_follows", requireActive: true,
+              notificationId: notice.notificationId,
+              subject: `${account.username} started following you on ${title}`,
+              body: `Hello ${target.rows[0].username},\n\n${account.username} started following you on ${title}.\n\n${origin}/users/${encodeURIComponent(account.username)}`,
+            });
+          }
+        }
       }
     } else {
-      await client.query("DELETE FROM users_follow WHERE follower_id = $1 AND following_id = $2",
+      const removed = await client.query<{ id: string }>(
+        "DELETE FROM users_follow WHERE follower_id = $1 AND following_id = $2 RETURNING id",
         [account.id, targetId]);
+      for (const row of removed.rows) {
+        await client.query("DELETE FROM mail_outbox WHERE dedupe_key = $1 AND delivered_at IS NULL",
+          [`follow:${row.id}`]);
+      }
     }
     await client.query("COMMIT");
-    if (email) void sendFollowEmail(email.followerId, email.targetId, email.notificationId, origin)
-      .catch((error) => console.error("Follow notification email failed:", error));
     return { is_following: followed };
   } catch (error) {
     await client.query("ROLLBACK");

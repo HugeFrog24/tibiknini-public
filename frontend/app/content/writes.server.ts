@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { PoolClient } from "pg";
 import { requireCurrentAccount } from "../auth/account.server";
 import { getReadyAuth } from "../auth/auth.server";
-import { analyzePublishedPost, sendAutoHideNotice } from "./moderation.server";
+import { analyzePublishedPost, enqueueAutoHideNotice } from "./moderation.server";
 
 export class PostInputError extends Error {
   constructor(public fields: Record<string, string>, public status = 400) {
@@ -123,7 +123,7 @@ export async function createPost(request: Request, raw: Record<string, unknown>)
       if (saved.rows[0].request_hash !== requestHash) {
         throw new PostInputError({ idempotency_key: "Key already used for a different post" }, 409);
       }
-      return { publicResult: saved.rows[0].result, notice: null };
+      return saved.rows[0].result;
     }
     const inserted = await client.query<{ id: string; pub_date: Date }>(`
       INSERT INTO blog_blogpost
@@ -138,17 +138,14 @@ export async function createPost(request: Request, raw: Record<string, unknown>)
       hidden: moderation?.auto_hide || false,
       created_at: inserted.rows[0].pub_date.toISOString(),
     };
+    if (moderation?.auto_hide) await enqueueAutoHideNotice(client, id,
+      { userId: account.id, email: writer.email, title: input.title!, moderation });
     await client.query(`INSERT INTO content_post_create_receipt
         (requester_id, idempotency_key, request_hash, result) VALUES ($1, $2, $3, $4::jsonb)`,
     [writer.id, key, requestHash, JSON.stringify(publicResult)]);
-    return {
-      publicResult,
-      notice: moderation?.auto_hide ? { email: writer.email, title: input.title!, moderation } : null,
-    };
+    return publicResult;
   });
-  if (result.notice) void sendAutoHideNotice(result.notice).catch((error) =>
-    console.error("Post moderation notice failed:", error));
-  return result.publicResult;
+  return result;
 }
 
 export async function updatePost(request: Request, rawId: string, raw: Record<string, unknown>, partial: boolean) {
@@ -176,17 +173,15 @@ export async function updatePost(request: Request, rawId: string, raw: Record<st
     [id, title, content, draft, input.accent_color ?? null]);
     const changed = title !== old.title || content !== old.content || (old.is_draft && !draft);
     const moderation = !draft && changed ? await analyzePublishedPost(client, { id, title, content }) : null;
+    if (!old.hidden && moderation?.auto_hide) await enqueueAutoHideNotice(client, id,
+      { userId: dbId(old.author_id), email: old.email, title, moderation });
     return {
       success: true, post_id: id, title, is_draft: draft,
       hidden: old.hidden || moderation?.auto_hide || false,
       updated_at: new Date().toISOString(),
-      notice: !old.hidden && moderation?.auto_hide ? { email: old.email, title, moderation } : null,
     };
   });
-  if (result.notice) void sendAutoHideNotice(result.notice).catch((error) =>
-    console.error("Post moderation notice failed:", error));
-  const { notice: _notice, ...publicResult } = result;
-  return publicResult;
+  return result;
 }
 
 export async function deletePost(request: Request, rawId: string) {
@@ -215,6 +210,11 @@ export async function deletePost(request: Request, rawId: string) {
         WHERE content_type_id IN
           (SELECT id FROM django_content_type WHERE app_label = 'blog' AND model = 'comment')
           AND object_id IN (SELECT id FROM blog_comment WHERE blog_post_id = $1)`, [id]);
+    await client.query(`DELETE FROM mail_outbox m WHERE m.delivered_at IS NULL
+      AND EXISTS (SELECT 1 FROM blog_comment c WHERE c.blog_post_id = $1
+        AND m.dedupe_key LIKE 'comment:' || c.id::text || ':%')`, [id]);
+    await client.query(`DELETE FROM mail_outbox WHERE delivered_at IS NULL
+      AND dedupe_key LIKE $1`, [`auto-hide:post:${id}:%`]);
     // Django's on_delete=CASCADE is implemented by its ORM; the replayed
     // PostgreSQL foreign keys do not cascade direct SQL deletes.
     await client.query("DELETE FROM blog_like WHERE post_id = $1", [id]);

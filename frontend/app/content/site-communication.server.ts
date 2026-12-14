@@ -1,5 +1,5 @@
 import { isIP } from "node:net";
-import nodemailer from "nodemailer";
+import { enqueueMail } from "../mail/outbox.server";
 import type { PoolClient } from "pg";
 import { requireCurrentAccount } from "../auth/account.server";
 import { getReadyAuth } from "../auth/auth.server";
@@ -76,13 +76,36 @@ export async function updatePolicy(request: Request, kind: string, input: Record
     throw new Response("Reload this policy before saving", { status: 400 });
   }
   const { pool } = await getReadyAuth();
-  const { rows } = await pool.query<{
-    title: string; content: string; version: number; last_updated: Date;
-  }>(`UPDATE ${table} SET title = $1, content = $2, version = version + 1, last_updated = now()
-    WHERE id = (SELECT id FROM ${table} ORDER BY id LIMIT 1) AND version = $3
-    RETURNING title, content, version, last_updated`, [title, content, expectedVersion]);
-  if (!rows[0]) throw new Response("Policy changed; reload before saving", { status: 409 });
-  return { ...rows[0], last_updated: rows[0].last_updated.toISOString() };
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query<{
+      title: string; content: string; version: number; last_updated: Date;
+    }>(`UPDATE ${table} SET title = $1, content = $2, version = version + 1, last_updated = now()
+      WHERE id = (SELECT id FROM ${table} ORDER BY id LIMIT 1) AND version = $3
+      RETURNING title, content, version, last_updated`, [title, content, expectedVersion]);
+    if (!rows[0]) throw new Response("Policy changed; reload before saving", { status: 409 });
+    const policy = rows[0];
+    const site = await client.query<{ site_title: string }>(
+      "SELECT site_title FROM core_siteinfo ORDER BY id LIMIT 1");
+    const siteName = site.rows[0]?.site_title || "Our Platform";
+    const label = kind === "privacy" ? "Privacy Policy" : "Terms of Service";
+    const url = `${request.headers.get("origin") || new URL(request.url).origin}/${kind === "privacy" ? "privacy-policy" : "terms-of-service"}`;
+    // A single set-based insert keeps the policy version and its recipient
+    // snapshot together. The old Django signal referenced a nonexistent date.
+    await client.query(`INSERT INTO mail_outbox
+      (dedupe_key, recipient, recipient_user_id, require_active, subject, body)
+      SELECT $1 || u.id::text, u.email, u.id, true, $2, $3
+      FROM users_customuser u WHERE u.is_active = true AND u.email <> ''
+      ON CONFLICT (dedupe_key) DO NOTHING`,
+    [`policy:${kind}:${policy.version}:`, `Important: ${label} Update - ${siteName}`,
+      `${label} version ${policy.version} is now available for ${siteName}.\n\nRead it here: ${url}`]);
+    await client.query("COMMIT");
+    return { ...policy, last_updated: policy.last_updated.toISOString() };
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally { client.release(); }
 }
 
 export class ContactInputError extends Error {
@@ -175,33 +198,6 @@ async function saveContact(client: PoolClient, ip: string, values: ReturnType<ty
   return saved.rows[0].id;
 }
 
-async function sendContactMail(values: ReturnType<typeof contactFields>) {
-  const { pool } = await getReadyAuth();
-  const { rows } = await pool.query<{
-    host: string; port: number; username: string; password: string; use_tls: boolean; from_email: string;
-  }>("SELECT host, port, username, password, use_tls, from_email FROM core_smtpsettings ORDER BY id LIMIT 1");
-  const smtp = rows[0];
-  if (!smtp?.host || !smtp.from_email) return;
-  const transport = nodemailer.createTransport({
-    host: smtp.host, port: smtp.port, secure: smtp.port === 465,
-    requireTLS: smtp.use_tls && smtp.port !== 465, ignoreTLS: !smtp.use_tls,
-    auth: smtp.username ? { user: smtp.username, pass: smtp.password } : undefined,
-    connectionTimeout: 5000, greetingTimeout: 5000, socketTimeout: 10000,
-  });
-  const results = await Promise.allSettled([
-    transport.sendMail({
-      from: smtp.from_email, to: smtp.from_email, replyTo: values.email,
-      subject: "New Contact Form Message",
-      text: `You have a new message from: ${values.name} <${values.email}>.\nSubject: ${values.subject}.\nMessage: ${values.message}`,
-    }),
-    transport.sendMail({
-      from: smtp.from_email, to: values.email, subject: "Your message has been received",
-      text: `Dear ${values.name},\n\nThank you for contacting us. We have received your message and will respond as soon as possible.\n\nHere is a copy of your message for your reference:\nSubject: ${values.subject}\nMessage: ${values.message}\n\nBest regards,\nThe Team`,
-    }),
-  ]);
-  for (const result of results) if (result.status === "rejected") console.error("Contact email failed:", result.reason);
-}
-
 export async function createContactMessage(request: Request, values: ReturnType<typeof contactFields>) {
   await requireFinishedSetup();
   const ip = clientIp(request);
@@ -211,13 +207,21 @@ export async function createContactMessage(request: Request, values: ReturnType<
   try {
     await client.query("BEGIN");
     id = await saveContact(client, ip, values);
+    await enqueueMail(client, {
+      key: `contact:${id}:staff`, to: "@site", replyTo: values.email,
+      subject: "New Contact Form Message",
+      body: `You have a new message from: ${values.name} <${values.email}>.\nSubject: ${values.subject}.\nMessage: ${values.message}`,
+    });
+    await enqueueMail(client, {
+      key: `contact:${id}:sender`, to: values.email,
+      subject: "Your message has been received",
+      body: `Dear ${values.name},\n\nThank you for contacting us. We have received your message and will respond as soon as possible.\n\nHere is a copy of your message for your reference:\nSubject: ${values.subject}\nMessage: ${values.message}\n\nBest regards,\nThe Team`,
+    });
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;
   } finally { client.release(); }
-  // The committed message remains available in the contact inbox if SMTP is skipped or fails.
-  await sendContactMail(values).catch((error) => console.error("Contact email failed:", error));
   return { id };
 }
 

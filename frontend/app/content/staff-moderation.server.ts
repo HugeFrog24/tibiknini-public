@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { PoolClient } from "pg";
+import { enqueueMail, siteTitle } from "../mail/outbox.server";
 import { requireCurrentAccount } from "../auth/account.server";
 import { getReadyAuth } from "../auth/auth.server";
 import { dbId } from "./posts.server";
@@ -355,6 +356,8 @@ export async function reviewReport(request: Request, rawId: string, input: Recor
       if (kind === "comment") {
         await client.query(`DELETE FROM notifications_notification
           WHERE content_type_id = $1 AND object_id = $2`, [row.content_type_id, row.object_id]);
+        await client.query("DELETE FROM mail_outbox WHERE dedupe_key LIKE $1 AND delivered_at IS NULL",
+          [`comment:${row.object_id}:%`]);
       }
       actionType = "content_hidden";
       previousState = { hidden: target!.hidden };
@@ -387,6 +390,37 @@ export async function reviewReport(request: Request, rawId: string, input: Recor
           (action_type, performed_at, previous_state, new_state, notes, performed_by_id, report_id, report_reason_id)
         VALUES ($1, now(), $2::jsonb, $3::jsonb, $4, $5, $6, NULL)
       `, [actionType, JSON.stringify(previousState), JSON.stringify(newState), note, account.id, reportId]);
+      const affected = await client.query<{
+        email: string; username: string; inapp_system: boolean;
+      }>(`SELECT u.email, u.username, COALESCE(p.inapp_system, true) AS inapp_system
+        FROM users_customuser u
+        LEFT JOIN notifications_notificationpreference p ON p.user_id = u.id
+        WHERE u.id = $1`, [ownerId]);
+      const user = affected.rows[0];
+      if (user) {
+        const action = verdict === "upheld_hidden" ? "hidden" :
+          verdict === "upheld_warning" ? "warning issued" : "account suspended";
+        const title = await siteTitle(client);
+        const message = `A moderation review resulted in: ${action}. Reason: ${reason.rows[0].name}.`;
+        let notificationId: number | null = null;
+        if (user.inapp_system) {
+          const inserted = await client.query<{ id: string }>(`INSERT INTO notifications_notification
+            (recipient_id, actor_id, notification_type, title, message,
+             content_type_id, object_id, is_read, created_at, email_sent, push_sent, extra_data)
+            VALUES ($1, NULL, 'content_moderated', 'Moderation action', $2,
+              NULL, NULL, false, now(), false, false, $3::jsonb)
+            RETURNING id`,
+          [ownerId, message, JSON.stringify({ report_id: reportId, verdict })]);
+          notificationId = Number(inserted.rows[0].id);
+        }
+        if (user.email) await enqueueMail(client, {
+          key: `moderation:report:${reportId}`, to: user.email,
+          recipientUserId: ownerId!, notificationId,
+          cancelOnNotificationDelete: false,
+          subject: `Content Moderation Action - ${title}`,
+          body: `Hello ${user.username},\n\n${message}${note ? `\nStaff note: ${note}` : ""}\n\nContact the site staff if you need help.`,
+        });
+      }
     }
     await client.query(`
       INSERT INTO moderation_moderationaction

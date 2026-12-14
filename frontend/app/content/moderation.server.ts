@@ -1,7 +1,7 @@
 import type { PoolClient } from "pg";
-import nodemailer from "nodemailer";
+import { randomUUID } from "node:crypto";
 import { runInNewContext } from "node:vm";
-import { getReadyAuth } from "../auth/auth.server";
+import { enqueueMail, siteTitle } from "../mail/outbox.server";
 
 type BadWord = {
   word: string;
@@ -166,62 +166,36 @@ export async function analyzeComment(client: PoolClient, comment: {
   return { ...analysis, content_type_id: typeId };
 }
 
-export async function sendAutoHideNotice(notice: {
+export async function enqueueAutoHideNotice(client: PoolClient, postId: number, notice: {
+  userId: number;
   email: string;
   title: string;
   moderation: ReturnType<typeof analyzeContent>;
 }) {
   if (!notice.email) return;
-  const { pool } = await getReadyAuth();
-  const { rows } = await pool.query(`
-    SELECT host, port, username, password, use_tls, from_email
-    FROM core_smtpsettings LIMIT 1
-  `);
-  const smtp = rows[0];
-  if (!smtp?.host || !smtp?.from_email) return;
-  const site = await pool.query<{ site_title: string }>("SELECT site_title FROM core_siteinfo LIMIT 1");
-  const siteName = site.rows[0]?.site_title || "Our Platform";
-  const transport = nodemailer.createTransport({
-    host: smtp.host, port: smtp.port, secure: smtp.port === 465,
-    requireTLS: smtp.use_tls && smtp.port !== 465,
-    ignoreTLS: !smtp.use_tls,
-    auth: smtp.username ? { user: smtp.username, pass: smtp.password } : undefined,
-  });
-  await transport.sendMail({
-    from: smtp.from_email, to: notice.email,
-    subject: `Content Automatically Hidden - ${siteName}`,
-    text: `Your blog post "${notice.title}" was automatically hidden.\n\n` +
+  await enqueueMail(client, {
+    key: `auto-hide:post:${postId}:${randomUUID()}`, to: notice.email,
+    recipientUserId: notice.userId,
+    subject: `Content Automatically Hidden - ${await siteTitle(client)}`,
+    body: `Your blog post "${notice.title}" was automatically hidden.\n\n` +
       `${notice.moderation.analysis_summary}\n\n` +
       `Severity: ${notice.moderation.max_severity || "none"} (${notice.moderation.severity_score}/100).\n` +
       `Please review your post or contact the site staff.`,
   });
 }
 
-export async function sendCommentAutoHideNotice(notice: {
+export async function enqueueCommentAutoHideNotice(client: PoolClient, notice: {
+  userId: number;
   email: string;
   commentId: number;
   moderation: ReturnType<typeof analyzeContent>;
 }) {
   if (!notice.email) return;
-  const { pool } = await getReadyAuth();
-  const { rows } = await pool.query(`
-    SELECT host, port, username, password, use_tls, from_email
-    FROM core_smtpsettings LIMIT 1
-  `);
-  const smtp = rows[0];
-  if (!smtp?.host || !smtp?.from_email) return;
-  const site = await pool.query<{ site_title: string }>("SELECT site_title FROM core_siteinfo LIMIT 1");
-  const siteName = site.rows[0]?.site_title || "Our Platform";
-  const transport = nodemailer.createTransport({
-    host: smtp.host, port: smtp.port, secure: smtp.port === 465,
-    requireTLS: smtp.use_tls && smtp.port !== 465,
-    ignoreTLS: !smtp.use_tls,
-    auth: smtp.username ? { user: smtp.username, pass: smtp.password } : undefined,
-  });
-  await transport.sendMail({
-    from: smtp.from_email, to: notice.email,
-    subject: `Comment Automatically Hidden - ${siteName}`,
-    text: `Your comment #${notice.commentId} was automatically hidden.\n\n` +
+  await enqueueMail(client, {
+    key: `auto-hide:comment:${notice.commentId}:${randomUUID()}`, to: notice.email,
+    recipientUserId: notice.userId,
+    subject: `Comment Automatically Hidden - ${await siteTitle(client)}`,
+    body: `Your comment #${notice.commentId} was automatically hidden.\n\n` +
       `${notice.moderation.analysis_summary}\n\n` +
       `Severity: ${notice.moderation.max_severity || "none"} (${notice.moderation.severity_score}/100).`,
   });

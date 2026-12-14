@@ -23,8 +23,9 @@ The old Django list, detail, statistics, unread-count, and preference reads
 remain available to historical clients. Its inbox and preference writes return
 405. The retired queued mark-read task returns an unsuccessful result without
 changing data; inspect a persistent Redis queue before restarting workers
-after a restore. Django notification creation and email delivery still run
-for producers such as follows and security events. Django admin shows
+after a restore. React Router now creates the active follow and security
+notices; the Node worker delivers their email. See
+`docs/mail-notification-cutover.md`. Django admin shows
 notifications and preferences read-only. The legacy actor serializer also
 reads the image from the actor's profile, matching the Django schema.
 

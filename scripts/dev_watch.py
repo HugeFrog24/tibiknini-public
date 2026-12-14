@@ -23,6 +23,7 @@ SYNC_RULES = {
     ],
     "frontend/app": [("frontend-dev", "/app/app")],
     "frontend/presence": [("presence-dev", "/app/presence")],
+    "frontend/mail": [("mail-worker-dev", "/app/mail")],
     "frontend/public": [
         ("frontend-dev", "/app/public"),
         ("nginx-dev", "/var/www/html"),
@@ -32,7 +33,7 @@ SYNC_RULES = {
     "nginx/nginx.conf.dev": [("nginx-dev", "/etc/nginx/conf.d/default.conf.template")],
     "nginx/gateway-error.html": [("nginx-dev", "/var/www/html/_gateway-error.html")],
 }
-RESTART_ON_SYNC = {"django-dev", "celery_worker-dev", "celery_beat-dev", "presence-dev"}
+RESTART_ON_SYNC = {"django-dev", "celery_worker-dev", "celery_beat-dev", "presence-dev", "mail-worker-dev"}
 RESTART_FILES = {
     "frontend/vite.config.ts",
     "frontend/react-router.config.ts",
@@ -42,9 +43,9 @@ RESTART_FILES = {
 REBUILD_RULES = {
     "backend/requirements.lock": ["django-dev", "celery_worker-dev", "celery_beat-dev"],
     "backend/Dockerfile": ["django-dev", "celery_worker-dev", "celery_beat-dev"],
-    "frontend/package.json": ["frontend-dev", "presence-dev"],
-    "frontend/package-lock.json": ["frontend-dev", "presence-dev"],
-    "frontend/Dockerfile.dev": ["frontend-dev", "presence-dev"],
+    "frontend/package.json": ["frontend-dev", "presence-dev", "mail-worker-dev"],
+    "frontend/package-lock.json": ["frontend-dev", "presence-dev", "mail-worker-dev"],
+    "frontend/Dockerfile.dev": ["frontend-dev", "presence-dev", "mail-worker-dev"],
     "nginx/Dockerfile": ["nginx-dev"],
 }
 

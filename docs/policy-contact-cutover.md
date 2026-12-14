@@ -23,15 +23,14 @@ overwrites `X-Real-IP` and the frontend is internal to Compose. If a trusted
 outer proxy is added, configure Nginx to recover the real client address from
 that proxy; otherwise its address will share one contact quota.
 
-The contact message commits before email delivery. If the wizard configured
-SMTP, the site sends a notice to the configured sender address, with the
-visitor in Reply-To, and a copy to the visitor. If SMTP was skipped or delivery
-fails, the message remains available in `/contact/inbox`. That inbox lets a
+The contact message and its two email jobs commit together. The Node worker
+sends a notice to the configured sender address, with the visitor in Reply-To,
+and a copy to the visitor. If SMTP was skipped or delivery fails, the jobs
+retry and the message remains available in `/contact/inbox`. That inbox lets a
 superuser filter and search open or closed messages, and close or reopen them. The old
 Django contact POST returns `410`, and Django admin contact edits are disabled
-during cutover. Durable mail delivery belongs to the later notification worker
-batch; this action currently logs delivery failures after preserving the
-message.
+during cutover. Saving a policy version now queues notices to active users;
+see `docs/mail-notification-cutover.md`.
 
 ## Rehearsal
 
