@@ -15,6 +15,8 @@ COPY nginx/gateway-error.html /var/www/html/_gateway-error.html
 
 # Use entrypoint script to substitute environment variables
 COPY nginx/docker-entrypoint.sh /
-RUN chmod +x /docker-entrypoint.sh
+# Existing Windows checkouts may still contain CRLF until Git refreshes the
+# worktree after .gitattributes is added. Normalize before Linux executes it.
+RUN sed -i 's/\r$//' /docker-entrypoint.sh && chmod +x /docker-entrypoint.sh
 ENTRYPOINT ["/docker-entrypoint.sh"]
 CMD ["nginx", "-g", "daemon off;"]

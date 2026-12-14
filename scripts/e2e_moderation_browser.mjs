@@ -1,5 +1,5 @@
 import { createFixtureRunner } from "./fixture-client.mjs";
-// Staff moderation clickthrough on the disposable dev stack.
+// Staff moderation clickthrough on a disposable dev or restored-production stack.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -12,6 +12,8 @@ const requireGlobal = createRequire(join(process.env.APPDATA, "npm", "package.js
 const { chromium } = requireGlobal("playwright");
 const base = process.env.E2E_BASE_URL ?? "http://127.0.0.1:8080";
 const postgres = process.env.E2E_POSTGRES_CONTAINER ?? "tibiknini-dev-postgres-dev-1";
+const database = process.env.E2E_DB_NAME ?? "tibiknini_dev";
+const dbUser = process.env.E2E_DB_USER ?? "tibiknini_dev";
 const tag = randomBytes(5).toString("hex");
 const password = `${randomBytes(18).toString("base64url")}A9!`;
 const users = Object.fromEntries(["reader", "author", "staff", "superuser"].map((role) => [role, {
@@ -23,7 +25,7 @@ const fixture = createFixtureRunner();
 
 function db(sql) {
   return execFileSync("docker", ["exec", postgres, "psql", "-X", "-v", "ON_ERROR_STOP=1",
-    "-U", "tibiknini_dev", "-d", "tibiknini_dev", "-Atc", sql], {
+    "-U", dbUser, "-d", database, "-Atc", sql], {
     encoding: "utf8", timeout: 30000,
   }).trim();
 }
@@ -31,14 +33,14 @@ function db(sql) {
 let created = false;
 let browser;
 try {
-  assert.equal(db("SELECT current_database()"), "tibiknini_dev");
+  assert.equal(db("SELECT current_database()"), database);
   const seed = fixture("create", { users: Object.values(users), tag });
   created = true;
   browser = await chromium.launch({
     headless: true,
     executablePath: process.env.E2E_CHROME_PATH ?? "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
   });
-  const context = await browser.newContext();
+  const context = await browser.newContext({ ignoreHTTPSErrors: base.startsWith("https://") });
   const signIn = await context.request.post(`${base}/api/better-auth/sign-in/username`, {
     data: { username: users.staff.username, password }, headers: { origin: base },
   });

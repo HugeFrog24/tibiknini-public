@@ -38,9 +38,45 @@ On the disposable development stack, run
 same-origin checks, reason state, all verdict and target combinations,
 idempotency, concurrent reviews, demotion during a review, and session
 revocation. The browser test covers reason management and a queue review.
-Both remove their synthetic records. The Django permission matrix covers the
-retired endpoint, task, and admin restrictions. A restored production clone
-has not yet run this new moderation matrix.
+Both remove their synthetic records. The historical Django permission matrix
+covered the retired endpoint, task, and admin restrictions before Django was
+removed.
+
+## Restored production-image rehearsal
+
+On 14 December 2026, the stopped September 2024 HTTPS rehearsal was copied to
+a new `tibiknini-moderation-release` project with separate PostgreSQL, config,
+media, and TLS bind directories. The archived SQL and source clone were not
+modified. Its initial database had three archived users, ten posts, and no
+reports. The production images served the clone over loopback HTTPS with a
+disposable local certificate. The fixture required an explicit marker in that
+clone's config directory and checked the three-user, ten-post baseline before
+adding test rows.
+
+The API matrix passed its staff/anonymous boundaries, pagination, reason
+updates, cross-origin rejection, concurrent and duplicate reviews, staff
+demotion during a review, post/comment hiding, warnings, bans, and session
+revocation. The Chromium clickthrough passed reason creation, editing,
+deactivation, reactivation, queue navigation, and a review. After cleanup the
+database again had three users, ten posts, zero reports, zero synthetic users
+or reasons, and no unvalidated foreign keys.
+
+The test scripts accept `E2E_BASE_URL`, `E2E_POSTGRES_CONTAINER`,
+`E2E_FIXTURE_CONTAINER`, `E2E_DB_NAME`, and `E2E_DB_USER` so the same matrices
+can target the disposable dev or production-image stack. Set
+`E2E_ISOLATED_STACK=tibiknini-moderation-release` only for the marked clone;
+its container fixture guard rejects an unmarked database. For self-signed
+loopback HTTPS, point Node's `NODE_EXTRA_CA_CERTS` at the disposable
+certificate. The browser test ignores certificate errors only when its base
+URL uses HTTPS. A Windows CRLF checkout initially made the Nginx entrypoint
+unexecutable; `.gitattributes` now pins shell files to LF and the gateway
+Dockerfile normalizes an existing checkout when building.
+
+An immediate repeat after two API runs reached Better Auth's login limit at
+the browser's sign-in step. Its failed-run fixtures cleaned up to the archived
+counts. Restarting only the disposable frontend cleared the in-memory test
+counter, and the browser matrix passed again. Persistent authentication rate
+limiting remains a separate release-hardening task.
 
 Upstream guidance: [React Router actions and fetchers](https://reactrouter.com/start/framework/actions),
 [React Router race conditions](https://reactrouter.com/explanation/race-conditions),

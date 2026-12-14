@@ -1,11 +1,13 @@
 import { createFixtureRunner } from "./fixture-client.mjs";
-// Disposable dev-stack matrix for staff review and reason management.
+// Disposable dev or marked restored-production matrix for staff moderation.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 
 const base = process.env.E2E_BASE_URL ?? "http://127.0.0.1:8080";
 const postgres = process.env.E2E_POSTGRES_CONTAINER ?? "tibiknini-dev-postgres-dev-1";
+const database = process.env.E2E_DB_NAME ?? "tibiknini_dev";
+const dbUser = process.env.E2E_DB_USER ?? "tibiknini_dev";
 const tag = randomBytes(5).toString("hex");
 const password = `${randomBytes(18).toString("base64url")}A9!`;
 const users = Object.fromEntries(["reader", "author", "staff", "superuser", "subject", "target"].map((role) => [role, {
@@ -17,7 +19,7 @@ const fixture = createFixtureRunner();
 
 function db(sql) {
   return execFileSync("docker", ["exec", postgres, "psql", "-X", "-v", "ON_ERROR_STOP=1",
-    "-U", "tibiknini_dev", "-d", "tibiknini_dev", "-Atc", sql], {
+    "-U", dbUser, "-d", database, "-Atc", sql], {
     encoding: "utf8", timeout: 30000,
   }).trim();
 }
@@ -89,7 +91,7 @@ async function lockedChange(table, id, updateSql, work) {
   const sql = `BEGIN; SELECT id FROM ${table} WHERE id = ${id} FOR UPDATE; ` +
     `SELECT pg_sleep(2); ${updateSql}; COMMIT;`;
   const child = spawn("docker", ["exec", postgres, "psql", "-X", "-v", "ON_ERROR_STOP=1",
-    "-U", "tibiknini_dev", "-d", "tibiknini_dev", "-Atc", sql]);
+    "-U", dbUser, "-d", database, "-Atc", sql]);
   let output = "";
   const done = new Promise((resolve, reject) => {
     child.on("error", reject);
@@ -115,7 +117,7 @@ async function lockedChange(table, id, updateSql, work) {
 
 let created = false;
 try {
-  assert.equal(db("SELECT current_database()"), "tibiknini_dev");
+  assert.equal(db("SELECT current_database()"), database);
   const seed = fixture("create", { users: Object.values(users), tag, comment_read_fixture: true });
   created = true;
   const ids = Object.fromEntries(Object.values(users).map((user) => [user.role, Number(db(

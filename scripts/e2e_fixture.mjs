@@ -12,9 +12,12 @@ const dev = database === "tibiknini_dev" && process.env.NODE_ENV === "developmen
 const release = database === "restored_site" &&
   process.env.E2E_ISOLATED_STACK === "tibiknini-restore-deploy" &&
   existsSync(releaseMarker) && readFileSync(releaseMarker, "utf8").trim() === "tibiknini-restore-deploy";
+const moderationRelease = database === "tibiknini" &&
+  process.env.E2E_ISOLATED_STACK === "tibiknini-moderation-release" &&
+  existsSync(releaseMarker) && readFileSync(releaseMarker, "utf8").trim() === "tibiknini-moderation-release";
 const adminReplay = database === "tibiknini_setup_restore_scratch" &&
   process.env.E2E_ADMIN_REPLAY === "1";
-if (!(dev || release || adminReplay)) {
+if (!(dev || release || moderationRelease || adminReplay)) {
   throw new Error("Fixtures require a marked disposable database");
 }
 if (input.mode === "admin_replay" && !adminReplay) throw new Error("Admin replay requires its isolated clone");
@@ -66,6 +69,14 @@ function validTag(tag) { return typeof tag === "string" && /^[a-f0-9]{10}$/.test
 
 async function create(client) {
   if (!validTag(input.tag) || !Array.isArray(input.users)) throw new Error("Invalid fixture tag or users");
+  if (moderationRelease) {
+    const { rows } = await client.query(`SELECT
+      (SELECT count(*)::int FROM users_customuser) AS users,
+      (SELECT count(*)::int FROM blog_blogpost) AS posts`);
+    if (rows[0].users !== 3 || rows[0].posts !== 10) {
+      throw new Error("Expected the untouched September 2024 clone before seeding fixtures");
+    }
+  }
   const users = {};
   for (const spec of input.users) {
     if (!spec.username.endsWith(input.tag) || !spec.username.startsWith("e2e") ||

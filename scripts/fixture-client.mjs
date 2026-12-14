@@ -10,7 +10,10 @@ export function createFixtureRunner({
   env = {},
 } = {}) {
   execFileSync("docker", ["cp", script, `${container}:/app/e2e_fixture.mjs`], { timeout: 30000 });
-  const overrides = Object.entries(env).flatMap(([key, value]) => ["-e", `${key}=${value}`]);
+  const isolated = process.env.E2E_ISOLATED_STACK
+    ? { E2E_ISOLATED_STACK: process.env.E2E_ISOLATED_STACK } : {};
+  const overrides = Object.entries({ ...isolated, ...env })
+    .flatMap(([key, value]) => ["-e", `${key}=${value}`]);
   return (action, options = {}) => {
     const output = execFileSync("docker", ["exec", "-i", ...overrides, container,
       "node", "/app/e2e_fixture.mjs"], {
