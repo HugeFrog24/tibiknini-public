@@ -75,8 +75,9 @@ Enter these local infrastructure values in the web wizard:
 
 Compose Watch or `scripts/dev_watch.py` syncs `frontend/app` and
 `frontend/public` into the container; React Router/Vite then picks up edits
-without rebuilding. Backend edits restart Django, Celery worker, and Celery
-beat; Nginx configuration edits restart Nginx. Dependency and Dockerfile edits
+without rebuilding. Presence service edits sync and restart its Node process.
+Backend edits restart Django, Celery worker, and Celery beat; Nginx
+configuration edits restart Nginx. Dependency and Dockerfile edits
 trigger an image rebuild. This keeps `node_modules` inside the image. Keep the
 watch command running while editing.
 `docker compose -p tibiknini-dev --profile dev down` stops the stack while

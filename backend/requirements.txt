@@ -9,6 +9,4 @@ requests
 celery
 redis
 django-celery-beat
-channels
-channels-redis
 daphne

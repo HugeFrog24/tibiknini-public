@@ -33,6 +33,7 @@ RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 # Copy built assets from build stage
 COPY --from=build /app/build ./build
 COPY --from=build /app/public ./public
+COPY --from=build /app/presence ./presence
 
 EXPOSE 3000
 

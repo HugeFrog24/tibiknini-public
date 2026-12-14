@@ -2,8 +2,9 @@
 
 The React Router server now owns sign-in, sign-out, password change, and
 password reset under `/api/better-auth/`. Django keeps content, profile, and
-staff data. Its protected HTTP and presence WebSocket routes resolve the
-Better Auth session through an internal, secret-protected endpoint. Django's
+staff data. Its remaining protected HTTP routes resolve the Better Auth session
+through an internal, secret-protected endpoint. Presence WebSockets validate
+Better Auth directly in the Node service. Django's
 `is_staff` and `is_superuser` fields remain the authorization source, so role
 changes take effect on the next request.
 
@@ -92,13 +93,9 @@ live deployment, configure and verify TLS termination at Nginx, or explicitly
 design a trusted outer-proxy path that preserves the verified public scheme;
 the local TLS template is test-only.
 
-Presence WebSockets require an explicit same-site origin. The development
-allowlist uses the configured `DEV_WEB_PORT`; production uses `DOMAIN_NAME`
-over HTTPS. A connected socket rechecks its Better Auth session every ten
-seconds and closes with code `4001` after deactivation, reset, or deletion.
-The Redis channel layer sets a 15-second read timeout because redis-py 8's
-five-second default races Channels' five-second blocking receive and otherwise
-disconnects idle sockets with code `1011`.
+Presence WebSockets require an explicit matching-host origin. The Node service
+compares it with the forwarded request host and rechecks the Better Auth
+session every ten seconds. See `docs/presence-cutover.md`.
 
 ## Deployment and rollback boundary
 
@@ -127,8 +124,9 @@ are also on React Router; see `docs/staff-moderation-cutover.md`. The
 notification inbox and preferences have moved too; see
 `docs/notification-inbox-cutover.md`. Public profiles and follows have moved
 too; see `docs/profile-follow-cutover.md`. Remaining unification work includes
-other notification producers, Django session bridges for presence,
-media storage, presence itself, and administration before retiring Django. Account deletion
+other notification producers, the legacy Django HTTP session bridge,
+media storage, and administration before retiring Django. Presence and its
+WebSocket session check have moved to Node; see `docs/presence-cutover.md`. Account deletion
 and profile image cleanup now run in React Router; see `docs/account-cutover.md`. Public policy
 pages, the policy editor, contact form, and contact inbox have moved to React
 Router; see `docs/policy-contact-cutover.md`.
@@ -139,6 +137,4 @@ Current upstream references: [React Router integration](https://better-auth.com/
 [username plugin](https://better-auth.com/docs/plugins/username),
 [password reset and session revocation](https://better-auth.com/docs/authentication/email-password),
 [SMTP transport](https://nodemailer.com/smtp.html),
-[Channels WebSocket origin validation](https://channels.readthedocs.io/en/latest/topics/security.html),
-[redis-py timeout guidance](https://redis.io/docs/latest/develop/clients/redis-py/produsage/#timeouts),
-[channels-redis timeout issue](https://github.com/django/channels_redis/issues/422).
+[Nginx WebSocket proxying](https://nginx.org/en/docs/http/websocket.html).

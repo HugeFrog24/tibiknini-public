@@ -4,7 +4,7 @@ import tsconfigPaths from "vite-tsconfig-paths";
 
 export default defineConfig({
   server: {
-    allowedHosts: ["frontend-dev"],
+    allowedHosts: ["frontend-dev", "nginx-dev"],
     strictPort: true,
   },
   plugins: [

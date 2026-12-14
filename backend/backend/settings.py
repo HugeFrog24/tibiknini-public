@@ -75,16 +75,6 @@ else:
     # The browser sends the CSRF cookie value in X-CSRFToken for protected API writes.
     CSRF_COOKIE_HTTPONLY = False
 
-if DEBUG:
-    dev_web_port = os.getenv("DEV_WEB_PORT", "8080")
-    WEBSOCKET_ALLOWED_ORIGINS = [
-        f"http://localhost:{dev_web_port}",
-        f"http://127.0.0.1:{dev_web_port}",
-    ]
-else:
-    WEBSOCKET_ALLOWED_ORIGINS = [f"https://{os.getenv('DOMAIN_NAME')}"]
-PRESENCE_AUTH_RECHECK_SECONDS = 10
-
 AUTHENTICATION_BACKENDS = [
     "django.contrib.auth.backends.ModelBackend",
 ]
@@ -103,7 +93,6 @@ INSTALLED_APPS = [
     "notifications",
     "users",
     "presence",
-    "channels",
     "corsheaders",
     "rest_framework",
     "django.contrib.admin",
@@ -129,21 +118,7 @@ MIDDLEWARE = [
 
 ROOT_URLCONF = "backend.urls"
 
-# Channels Configuration
 ASGI_APPLICATION = "backend.asgi.application"
-CHANNEL_LAYERS = {
-    "default": {
-        "BACKEND": "channels_redis.core.RedisChannelLayer",
-        "CONFIG": {
-            # redis-py 8 defaults to a 5s read timeout, which races Channels'
-            # 5s blocking BZPOPMIN and disconnects idle sockets with 1011.
-            "hosts": [{
-                "address": f"redis://{os.getenv('REDIS_HOST', 'redis')}:6379/0",
-                "socket_timeout": 15,
-            }],
-        },
-    },
-}
 
 TEMPLATES = [
     {

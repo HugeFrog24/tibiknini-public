@@ -3,7 +3,6 @@ import { Outlet, redirect, useLoaderData } from 'react-router';
 import type { UserContextType } from '../contexts/UserContext';
 import { User } from '../types/user';
 import { fetchAuthenticatedUser } from '../utils/server-fetch';
-import usePresence from '../hooks/usePresence';
 import { getPublicSiteInfo, getSetupStatus } from '../setup/setup-config.server';
 import type { Route } from './+types/_app';
 import SiteShell from '../components/SiteShell';
@@ -62,10 +61,6 @@ export default function AppLayout() {
     isLoading: isLoading,
     updateUser: setUser,
   }), [currentUser, isLoading]);
-
-  // Initialize presence system - this will automatically connect
-  // to the WebSocket when the user is authenticated
-  usePresence();
 
   return <SiteShell siteTitle={siteData.site_name} userContext={userContextValue}><Outlet /></SiteShell>;
 }

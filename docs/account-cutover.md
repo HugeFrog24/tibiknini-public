@@ -37,8 +37,8 @@ separate retention decision. No schema change is needed for the archived backup.
 
 The frontend no longer makes HTTP requests to Django. The online-users widget
 reads user names and images from a React Router resource route, and the unused
-Axios client and `API_URL` setting were removed. Presence WebSockets still use
-Django Channels until the presence cutover.
+Axios client and `API_URL` setting were removed. Presence WebSockets now use
+the Node service described in `docs/presence-cutover.md`.
 
 Verification: frontend typecheck, production build, permission tests, a
 disposable database integration test covering cascade and nulling behavior,
