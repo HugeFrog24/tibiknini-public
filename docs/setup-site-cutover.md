@@ -58,6 +58,10 @@ A separate database cloned from the previously restored September archive
 started at the email step with its three users and ten posts intact. The new
 SMTP action completed against Mailpit; the archived users and posts remained,
 and the missing reCAPTCHA key still offered the explicit recovery route. The
+same clone was also attached to a second isolated frontend with an empty
+`/config` bind mount. Submitting its database credentials through the new
+database action recognized the existing schema, wrote the config, and reported
+setup complete without changing the three-user, ten-post, one-SMTP counts. The
 original backup restore procedure and production image deployment checks remain
 separate release gates. The tagged Browser and Computer tools failed during
 kernel initialization in this run; Chromium browser scenarios and screenshots
