@@ -67,7 +67,7 @@ are lowercase ASCII letters and digits, up to 50 characters; a post can have
 at most 20. The editor reuses existing tags and their colors, including tags
 from the archived SQL, and creates new tags with Django's `#000000` default.
 It updates the join table in the post transaction. The post page displays the
-saved tag color. Tag color management remains in the later admin cutover.
+saved tag color. Superusers manage tag names and colors at `/manage/tags`.
 The same-key create retry includes the normalized cover bytes and tags in its
 request hash, so a changed upload under the old key returns 409.
 

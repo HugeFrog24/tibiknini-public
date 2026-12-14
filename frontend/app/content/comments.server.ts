@@ -7,6 +7,7 @@ type CommentRow = {
   id: string;
   blog_post_id: string;
   content: string;
+  pinned: boolean;
   pub_date: string;
   author_id: string;
   author_username: string;
@@ -45,7 +46,7 @@ export async function listPostComments(rawPostId: string, request: Request, page
     if (page > pageCount) throw new Response("Page not found", { status: 404 });
 
     const { rows } = await client.query<CommentRow>(`
-      SELECT c.id, c.blog_post_id, c.content,
+      SELECT c.id, c.blog_post_id, c.content, c.pinned,
              to_char(c.pub_date AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS pub_date,
              u.id AS author_id, u.username AS author_username,
              u.is_staff AS author_is_staff, profile.image AS author_image,
@@ -54,7 +55,7 @@ export async function listPostComments(rawPostId: string, request: Request, page
       JOIN users_customuser u ON u.id = c.author_id
       LEFT JOIN users_profile profile ON profile.user_id = u.id
       WHERE c.blog_post_id = $1 AND c.hidden = false
-      ORDER BY c.pub_date DESC, c.id DESC
+      ORDER BY c.pinned DESC, c.pub_date DESC, c.id DESC
       LIMIT $2 OFFSET $3
     `, [postId, PAGE_SIZE, (page - 1) * PAGE_SIZE]);
     await client.query("COMMIT");
@@ -74,6 +75,7 @@ export async function listPostComments(rawPostId: string, request: Request, page
           bio: row.author_bio || "",
         },
         content: row.content,
+        pinned: row.pinned,
         pub_date: row.pub_date.replace(".000000Z", "Z"),
       })),
     };

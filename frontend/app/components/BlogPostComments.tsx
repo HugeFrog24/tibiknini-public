@@ -20,7 +20,8 @@ import {
   Tooltip,
   CircularProgress,
   LinearProgress,
-  Alert
+  Alert,
+  Chip
 } from '@mui/material';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -41,6 +42,7 @@ interface Author {
 interface Comment {
   id: number;
   content: string;
+  pinned?: boolean;
   author: Author;
   created_at?: string;
   pub_date?: string; // Backend uses 'pub_date' field
@@ -227,6 +229,7 @@ export default function BlogPostComments({ postId, comments = [], reportReasons 
                   <Typography variant="subtitle2">
                     {comment.author?.username}
                   </Typography>
+                  {comment.pinned && <Chip label="Pinned" size="small" sx={{ ml: 1 }} />}
                   <Typography variant="caption" color="text.secondary">
                     {new Date(comment.created_at || comment.pub_date || '').toLocaleDateString("en-US", {
                       timeZone: "UTC"

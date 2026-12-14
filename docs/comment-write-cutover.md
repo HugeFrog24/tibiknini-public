@@ -37,8 +37,9 @@ Deletion also removes the comment's analysis and notification rows. Direct
 post deletion performs the same cleanup for its comments.
 
 Django's old comment URLs stay readable but return 405 for `POST`, `PUT`,
-`PATCH`, and `DELETE`. Django admin can still inspect comments and change
-`hidden` or `pinned`, but cannot add, delete, or change comment content.
+`PATCH`, and `DELETE`. Superusers now manage `hidden` and `pinned` at
+`/manage/comments`. Django admin can still inspect comments but cannot write
+them during the Better Auth cutover.
 The retired Celery comment write, analysis, and notification task names stay
 registered to consume old Redis messages without replaying writes or creating
 duplicate notifications. Before enabling a worker on a restored Redis bind

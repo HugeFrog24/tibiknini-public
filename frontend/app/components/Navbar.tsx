@@ -29,6 +29,7 @@ import ExitToAppIcon from "@mui/icons-material/ExitToApp";
 import Brightness4Icon from "@mui/icons-material/Brightness4";
 import Brightness7Icon from "@mui/icons-material/Brightness7";
 import ReportIcon from "@mui/icons-material/Report";
+import AdminPanelSettingsIcon from "@mui/icons-material/AdminPanelSettings";
 import { handleLogout } from '../utils/auth';
 import UserContext, { UserContextType } from '../contexts/UserContext';
 import NotificationBell from './NotificationBell';
@@ -89,6 +90,7 @@ const NavigationBar: React.FC<NavigationBarProps> = ({ toggleDarkMode, siteTitle
     { path: "/contact", icon: <EmailIcon />, label: "Contact" },
     ...(user?.is_staff ? [{ path: "/reports", icon: <ReportIcon />, label: "Reports" }] : []),
     ...(user?.is_superuser ? [{ path: "/contact/inbox", icon: <EmailIcon />, label: "Contact inbox" }] : []),
+    ...(user?.is_superuser ? [{ path: "/manage", icon: <AdminPanelSettingsIcon />, label: "Admin" }] : []),
   ];
 
   const renderNavLinks = () => (
@@ -168,6 +170,12 @@ const NavigationBar: React.FC<NavigationBarProps> = ({ toggleDarkMode, siteTitle
                   <ReportIcon fontSize="small" />
                 </ListItemIcon>
                 <ListItemText>Reports</ListItemText>
+              </MenuItem>
+            )}
+            {user.is_superuser && (
+              <MenuItem onClick={() => { handleClose(); navigate("/manage"); }}>
+                <ListItemIcon><AdminPanelSettingsIcon fontSize="small" /></ListItemIcon>
+                <ListItemText>Administration</ListItemText>
               </MenuItem>
             )}
             {user.is_superuser && (

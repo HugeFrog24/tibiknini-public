@@ -87,7 +87,7 @@ export async function reserveRegistrationAttempt(request: Request) {
   if (!rowCount) throw new Response("Try registering again later", { status: 429 });
 }
 
-export async function registerAccount(input: Record<string, unknown>) {
+export async function registerAccount(input: Record<string, unknown>, adminActorId?: number) {
   const values = normalizedRegistration(input);
   const { pool } = await getReadyAuth();
   const passwordHash = await hashCompatiblePassword(values.password);
@@ -96,6 +96,11 @@ export async function registerAccount(input: Record<string, unknown>) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    if (adminActorId !== undefined) {
+      const { rows } = await client.query<{ is_active: boolean; is_superuser: boolean }>(
+        "SELECT is_active, is_superuser FROM users_customuser WHERE id = $1 FOR SHARE", [adminActorId]);
+      if (!rows[0]?.is_active || !rows[0].is_superuser) throw new Response("Superuser access required", { status: 403 });
+    }
     // Serialize case-insensitive checks, including against replayed Django users.
     for (const key of [`email:${values.email}`, `username:${values.username}`].sort()) {
       await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [key]);
@@ -139,6 +144,13 @@ export async function registerAccount(input: Record<string, unknown>) {
       subject: `Welcome to ${title}!`,
       body: `Hello ${values.username},\n\nWelcome to ${title}!`,
     });
+    if (adminActorId !== undefined) {
+      await client.query(`INSERT INTO django_admin_log
+        (action_time, object_id, object_repr, action_flag, change_message, content_type_id, user_id)
+        VALUES (now(), $1, $2, 1, 'Created user',
+          (SELECT id FROM django_content_type WHERE app_label = 'users' AND model = 'customuser' LIMIT 1), $3)`,
+      [String(legacyUserId), values.username, adminActorId]);
+    }
     await client.query("COMMIT");
     return { id: legacyUserId, username: values.username };
   } catch (error) {

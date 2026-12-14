@@ -1,4 +1,5 @@
 from django.contrib import admin
+from django.conf import settings
 
 from .models import BlogPost, Comment, Like, Tag
 
@@ -39,6 +40,15 @@ class TagAdmin(admin.ModelAdmin):
     list_display = ("name", "color")
     search_fields = ("name",)
 
+    def has_add_permission(self, request):
+        return not settings.BETTER_AUTH_CUTOVER and super().has_add_permission(request)
+
+    def has_change_permission(self, request, obj=None):
+        return not settings.BETTER_AUTH_CUTOVER and super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        return not settings.BETTER_AUTH_CUTOVER and super().has_delete_permission(request, obj)
+
 
 @admin.register(Comment)
 class CommentAdmin(admin.ModelAdmin):
@@ -52,6 +62,9 @@ class CommentAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request):
         return False
+
+    def has_change_permission(self, request, obj=None):
+        return not settings.BETTER_AUTH_CUTOVER and super().has_change_permission(request, obj)
 
     def has_delete_permission(self, request, obj=None):
         return False
