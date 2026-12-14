@@ -29,6 +29,25 @@ present in the six-file December 2023 media archive.
 
 ## Replay procedure
 
+For a repeatable local check, run `python scripts/local_archive_replay.py
+--data-dir ABSOLUTE_LOCAL_PATH` from the repository root. Use a local drive
+outside the checkout. The runner verifies both pinned September SQL checksums,
+builds the replay stream in memory, and loads each archive into its own empty
+database in a disposable PostgreSQL 15 container. It checks row counts,
+Better Auth tables and schema, foreign keys, ID sequences, and image references
+against the archived media tarball. No PostgreSQL port is published. Each run
+keeps its PostgreSQL host bind and private logs under the marked data root;
+the container and its private Docker network stop at the end. The SQL archives
+remain read only, and the runner never saves generated replay SQL.
+
+The same rehearsal is an optional release gate:
+`python scripts/local_release.py --data-dir ABSOLUTE_LOCAL_PATH --archive-replay`.
+It runs after the normal local probes, using a separate marked bind root under
+`ABSOLUTE_LOCAL_PATH/archive-replay`. Repeated runs create distinct bind
+directories so earlier clones remain available for inspection.
+
+For a manual replay or production recovery rehearsal, use this procedure:
+
 1. Start a **new** PostgreSQL 15 instance whose data directory is a host bind
    mount. Create a new empty database. Keep the SQL archive read only. Do not
    point this procedure at an existing app or production database.

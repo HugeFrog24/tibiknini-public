@@ -41,7 +41,12 @@ Logs are in `ABSOLUTE_LOCAL_PATH/logs`. The stack stops at the end, including
 on a test failure, and its bind data remains for inspection. Use
 `--probes-only --probe e2e_comment_browser.mjs` to rerun one probe with the
 existing images and setup, or `--keep-running` when a failure needs live
-inspection. Run the full command again after a fix.
+inspection. Run the full command again after a fix. Add `--archive-replay` to
+replay both pinned September SQL archives into a separate marked PostgreSQL
+bind root after the normal probes. The archives and generated replay SQL are
+never written into the release bind root. See [backup-replay.md](backup-replay.md)
+for the standalone command and checks. This optional gate uses Docker and the
+archived files, but no public host or paid service.
 
 ## Result on 14 December 2026
 
@@ -55,7 +60,7 @@ project was stopped without removing its PostgreSQL, config, media, or
 Mailpit bind data. With the second project running, a deliberately mismatched
 bind root was rejected before Compose could change its mounts.
 
-This run does not replay the September archive or prove a public host's DNS,
+The default run does not replay the September archive or prove a public host's DNS,
 trusted TLS, firewall, external SMTP, or host backup and restore. The
 separate [cold bind-root restore rehearsal](bind-restore-rehearsal.md) tests a
 completed local installation against a second marked root. The
@@ -84,3 +89,15 @@ passed the new fixture cleanup checks, and a database query found zero legacy
 or Better Auth users left by either test. The stack was stopped without
 deleting its bind data. These runs reused built images and did not repeat the
 dependency or image advisory scans.
+
+## Optional September replay on 15 December 2026
+
+The standalone archive runner passed for both pinned September SQL files in
+separate databases on a new local bind root. The optional `--archive-replay`
+stage then passed in a selected-probe release run. Both runs found the expected
+row counts and three media references per archive, validated all foreign keys
+and imported ID sequences, and passed the Better Auth schema check. The
+disposable PostgreSQL containers and private networks stopped; the clone bind
+data and private logs remain. A startup race found during the first rehearsal
+was fixed by waiting for the final PostgreSQL server's TCP listener instead of
+the entrypoint's temporary initialization server.
