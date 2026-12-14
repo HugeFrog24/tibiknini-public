@@ -1,9 +1,10 @@
 # Celery and Redis cutover
 
 The normal `dev` and `prod` Compose profiles no longer start Redis, and Celery
-worker and beat services have been removed from Compose. Django remains available for legacy reads while the
-remaining API is migrated. Its task-producing signals and legacy task handlers
-return without enqueuing, sending, analyzing, or deleting data when
+worker and beat services have been removed from Compose. The public Django
+API was retired in `docs/legacy-api-retirement.md`; Django remains in Compose
+for controlled migration and inspection. Its task-producing signals and
+legacy task handlers return without enqueuing, sending, analyzing, or deleting data when
 `BETTER_AUTH_CUTOVER=true`. Legacy task-status routes return `410` instead of
 connecting to a result backend. The old Python packages and task names remain
 in the Django image for controlled inspection of an older deployment; they can

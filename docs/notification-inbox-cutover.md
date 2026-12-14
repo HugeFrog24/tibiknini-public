@@ -19,10 +19,10 @@ the user row is locked through writes so deactivation or deletion cannot
 cross a commit. Mark-read and bulk operations are idempotent and complete
 synchronously.
 
-The old Django list, detail, statistics, unread-count, and preference reads
-remain available to historical clients. Its inbox and preference writes return
-405. The retired queued mark-read task returns an unsuccessful result without
-changing data; inspect a persistent Redis queue before restarting workers
+The old Django list, detail, statistics, unread-count, and preference URLs
+are retired at the public gateway with `410` for all methods; see
+`docs/legacy-api-retirement.md`. The retired queued mark-read task returns an
+unsuccessful result without changing data; inspect a persistent Redis queue before restarting workers
 after a restore. React Router now creates the active follow and security
 notices; the Node worker delivers their email. See
 `docs/mail-notification-cutover.md`. Superusers inspect notification and

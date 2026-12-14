@@ -27,9 +27,10 @@ also checks the latest preference before delivery. See
 `docs/mail-notification-cutover.md`.
 
 When `BETTER_AUTH_CUTOVER` is enabled, Django's former follow write methods
-return 405 and its Follow admin is read-only. Legacy profile and follow reads
-remain available. The Django follow email signal is silent and the old
-`create_follow_notification` and `new_follower` creation tasks are inert, so
+return 405 internally and its Follow admin is read-only. Legacy profile and
+follow reads are retired at the public gateway; see
+`docs/legacy-api-retirement.md`. The Django follow email signal is silent and
+the old `create_follow_notification` and `new_follower` creation tasks are inert, so
 old messages in persistent Redis cannot create duplicate alerts. Inspect that
 queue before starting workers after restoring an older database.
 

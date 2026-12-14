@@ -3,11 +3,10 @@
 The web editor now writes posts through React Router resource actions at
 `/content/posts` and `/content/posts/:postId`. The actions use the replayed
 `blog_blogpost` tables, Better Auth sessions, live Django staff flags, and a
-single PostgreSQL client for each transaction. Django's old post list and
-detail URLs remain readable, but `POST`, `PUT`, `PATCH`, and `DELETE` there
-return 405. Existing Celery task-status URLs remain readable for previously
-issued receipts. Superusers inspect archived posts under
-`/manage/records/posts`. The Django admin URL has since been removed.
+single PostgreSQL client for each transaction. Django's old post list, detail,
+and task-status URLs are retired at the public gateway with `410` for all
+methods; see `docs/legacy-api-retirement.md`. Superusers inspect archived
+posts under `/manage/records/posts`. The Django admin URL has since been removed.
 No content schema migration is required for the archived SQL
 backup; the Better Auth initializer adds a small post-create receipt table
 after restore.

@@ -12,9 +12,6 @@ services:
       - static_volume:/var/www/staticfiles
       - media_volume:/var/www/media
     depends_on:
-      django:
-        condition: service_healthy
-        restart: true
       frontend:
         condition: service_healthy
         restart: true
@@ -40,9 +37,6 @@ services:
       - ${DEV_DATA_DIR:-./dev-data}/media:/var/www/media:ro
       - ${DEV_DATA_DIR:-./dev-data}/static:/var/www/staticfiles:ro
     depends_on:
-      django-dev:
-        condition: service_healthy
-        restart: true
       frontend-dev:
         condition: service_healthy
         restart: true

@@ -10,9 +10,9 @@ page. The setup middleware still sends unfinished installations to `/setup`.
 A superuser can edit either policy from Settings. The editor saves to the
 existing table, increments `version`, and requires the version it loaded; a
 stale editor receives `409`. The stored Markdown retains `{SITE_NAME}` so later
-site title changes still appear. The old Django policy reads remain for
-historical clients. The Django admin route has been removed; policy editing
-is available in the unified Settings screen.
+site title changes still appear. The old Django policy reads are retired at
+the public gateway; see `docs/legacy-api-retirement.md`. The Django admin route
+has been removed; policy editing is available in the unified Settings screen.
 
 The contact action validates and stores submissions in the existing
 `site_messages_contactmessage` table. It accepts up to two successful messages

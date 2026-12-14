@@ -1,9 +1,10 @@
 # Better Auth cutover
 
 The React Router server now owns sign-in, sign-out, password change, and
-password reset under `/api/better-auth/`. Django keeps content, profile, and
-staff data. Its remaining protected HTTP routes resolve the Better Auth session
-through an internal, secret-protected endpoint. Presence WebSockets validate
+password reset under `/api/better-auth/`. The public Django API was retired in
+`docs/legacy-api-retirement.md`. Django keeps the archived content, profile,
+and staff tables. Its internal HTTP routes resolve the Better Auth session
+through a secret-protected endpoint. Presence WebSockets validate
 Better Auth directly in the Node service. Django's
 `is_staff` and `is_superuser` fields remain the authorization source, so role
 changes take effect on the next request.
@@ -52,30 +53,31 @@ are not marked as email verified without proof from the old database.
 
 Password reset email uses the SMTP host or local mail sink saved by the wizard.
 The reset destination is restricted to this site's `/reset-password` page;
-all sessions are revoked when a reset succeeds. Protected Django API writes
-still require a CSRF cookie and header. The old Django API login, logout, and
-password reset/change endpoints return 410 after cutover. The production proxy
-no longer exposes Django admin. Account deletion removes both user records and
+all sessions are revoked when a reset succeeds. The old Django API returns 410
+at the public gateway. The production proxy no longer exposes Django admin.
+Account deletion removes both user records and
 the Better Auth sessions and credential account.
 
-The legacy blog and comment task-status routes still accept previously issued
-signed, one-day receipts. New blog and comment writes use React Router actions
-and return committed results directly. Raw Celery IDs issued before the auth
+The legacy blog and comment task-status routes are now retired at the public
+gateway. New blog and comment writes use React Router actions and return
+committed results directly. Raw Celery IDs issued before the auth
 cutover cannot be polled. Inspect queued jobs before restarting workers on a
 restored Redis bind mount; retired blog and comment write tasks remain
 registered but cannot mutate content.
 
-## Live permission matrix
+## Historical permission matrix
 
-Run `node scripts/e2e_auth_matrix.mjs` against the disposable development
-Compose stack on `127.0.0.1:8080`, with Mailpit on `127.0.0.1:8025` and CAPTCHA
+The `node scripts/e2e_auth_matrix.mjs` fixture predates public Django API
+retirement and is no longer a gateway release gate. It ran against the
+disposable development Compose stack on `127.0.0.1:8080`, with Mailpit on
+`127.0.0.1:8025` and CAPTCHA
 disabled in the web wizard. The fixture accepts `tibiknini_dev` with Django
 `DEBUG`, or the isolated `restored_site` clone only when the production stack
 identifier and a marker in `/config` agree. It creates uniquely named users
 and content, then removes them. The run exercises real Better Auth sessions
 through Nginx for anonymous, reader, author, staff, and superuser roles:
-protected pages and React Router data routes; Django API reads and CSRF
-writes; report visibility and review; staff promotion and demotion on an
+protected pages and React Router data routes; historical Django API reads and
+CSRF writes; report visibility and review; staff promotion and demotion on an
 existing session; Django deactivation; Mailpit password reset and old-session
 revocation; and account registration and deletion in both user stores.
 
@@ -114,7 +116,7 @@ Registration requests now enter through React Router, while Django still
 owns the content identity and deletion rules. Public and protected post reads
 now use React Router server routes against the replayed blog tables; see
 `docs/content-read-cutover.md`. Post writes also use React Router server
-actions, and Django's former post-write URLs are read-only; see
+actions, and Django's former post-write URLs are retired; see
 `docs/content-write-cutover.md`. Likes also use React Router actions; see
 `docs/like-cutover.md`. Comment reads and writes also use React Router; see
 `docs/comment-read-cutover.md` and `docs/comment-write-cutover.md`. Report
@@ -124,8 +126,8 @@ are also on React Router; see `docs/staff-moderation-cutover.md`. The
 notification inbox and preferences have moved too; see
 `docs/notification-inbox-cutover.md`. Public profiles and follows have moved
 too; see `docs/profile-follow-cutover.md`. Remaining unification work includes
-the legacy Django HTTP session bridge, media/storage ownership, Celery queue
-retirement, and restored-release validation before retiring Django. Admin
+the internal Django HTTP session bridge, media/storage ownership, and
+restored-release validation before retiring Django. Admin
 inspection and maintenance now run through `/manage`; see
 `docs/admin-migration.md`. Presence and its
 WebSocket session check have moved to Node; see `docs/presence-cutover.md`. Account deletion

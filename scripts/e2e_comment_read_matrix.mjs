@@ -6,8 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
-const base = process.env.E2E_BASE_URL ?? "http://127.0.0.1:5182";
-const djangoBase = process.env.E2E_DJANGO_BASE_URL ?? "http://127.0.0.1:8080";
+const base = process.env.E2E_BASE_URL ?? "http://127.0.0.1:8080";
 const django = process.env.E2E_DJANGO_CONTAINER ?? "tibiknini-dev-django-dev-1";
 const tag = randomBytes(5).toString("hex");
 const password = `${randomBytes(18).toString("base64url")}A9!`;
@@ -95,17 +94,7 @@ try {
   status("hex page", await request(`${path}?page=0x1`), 404);
   status("missing post", await request("/content/posts/999999999/comments"), 404);
 
-  const legacy = await request(`/api/blog/posts/id/${seed.post_id}/comments/`, null, djangoBase);
-  status("Django comment comparison", legacy, 200);
-  assert.equal(legacy.json.count, publicPage.json.count);
-  for (const [index, item] of publicPage.json.results.entries()) {
-    const old = legacy.json.results[index];
-    for (const field of ["id", "blog_post", "content", "pub_date"]) {
-      assert.deepEqual(item[field], old[field], `Django parity: ${field}`);
-    }
-    assert.equal(item.author.id, old.author.id);
-    assert.equal(item.author.username, old.author.username);
-  }
+  status("retired Django comment URL", await request(`/api/blog/posts/id/${seed.post_id}/comments/`), 410);
 
   const firstComment = `E2E visible comment 11 ${tag}`;
   const postPage = await request(`/blog/posts/${seed.post_id}/e2e-permission-post-${tag}`);
@@ -147,7 +136,7 @@ try {
   const authorDraftPage = await request(`/blog/posts/${seed.draft_id}/e2e-draft-${tag}`, author);
   status("author draft page", authorDraftPage, 200);
   assert.ok(authorDraftPage.text.includes(`E2E draft comment ${tag}`));
-  console.log("PASS: comment read pagination, Django parity, page loaders, and visibility matrix");
+  console.log("PASS: comment read pagination, legacy API retirement, page loaders, and visibility matrix");
 } finally {
   if (created) fixture("cleanup", { tag, usernames: Object.values(users).map((user) => user.username) });
 }

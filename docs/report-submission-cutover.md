@@ -20,7 +20,7 @@ Better Auth after an archived SQL restore; the replayed moderation tables
 retain their original schema.
 
 The dialogs keep errors visible and close only after success. The old Django
-report-create endpoint now returns 405 for authenticated callers, and Django
+report-create endpoint is retired at the public gateway with 410, and Django
 admin cannot add a report. Staff queue, verdict review, and reason management
 now run through React Router; see `docs/staff-moderation-cutover.md`. The web
 database setup step runs Django's `init_report_reasons` command, which seeds

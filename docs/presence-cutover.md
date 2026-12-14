@@ -29,8 +29,9 @@ is the same host bind mount shared with the web app. No Redis state or named
 volume is added.
 
 The protected legacy `/api/presence/` HTTP endpoints and other Django HTTP
-routes still use Django's internal Better Auth bridge until their broader API
-retirement. They are no longer used by the browser's presence feature.
+routes are retired at the public gateway; see
+`docs/legacy-api-retirement.md`. The browser's presence feature uses only the
+Node WebSocket service.
 
 Verification on the disposable dev stack:
 

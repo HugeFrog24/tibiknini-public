@@ -29,8 +29,8 @@ Superusers inspect warnings, moderation actions, and admin audit entries under
 `/manage/records`; reports and reasons remain in their dedicated screens.
 During deployment, stop old workers before exposing the new frontend; inspect
 the persistent Redis queue before restarting any workers. Preserve the Redis
-and PostgreSQL bind mounts. The old Django list and task-status URLs remain
-available for historical clients until those callers are retired.
+and PostgreSQL bind mounts. The old Django list and task-status URLs are now
+retired at the public gateway; see `docs/legacy-api-retirement.md`.
 
 On the disposable development stack, run
 `node scripts/e2e_moderation_matrix.mjs` and

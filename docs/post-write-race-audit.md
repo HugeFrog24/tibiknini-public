@@ -38,10 +38,10 @@ The script asserts the clone database name before creating fixtures. The full
 HTTPS auth/content matrix and frontend typecheck were also run after the
 changes.
 
-Django post list and detail URLs now accept only GET, HEAD, and OPTIONS.
-Post-write methods return 405 without enqueueing Celery tasks, while historical
-task receipts remain readable. Inspect the persistent Redis queue before
-starting a worker; the inert handlers prevent old post tasks from changing
+Django post list, detail, and task-status URLs are retired at the public
+gateway with 410; see `docs/legacy-api-retirement.md`. Internally, post-write
+methods return 405 without enqueueing Celery tasks. Inspect the persistent
+Redis queue before starting a worker; the inert handlers prevent old post tasks from changing
 content but do not classify unrelated queued tasks.
 
 Upstream references: [PostgreSQL table and row locking](https://www.postgresql.org/docs/15/explicit-locking.html),

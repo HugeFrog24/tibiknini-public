@@ -19,15 +19,15 @@ site-relative. Comment dates retain PostgreSQL microseconds to match Django's
 serializer.
 
 The disposable dev-stack matrix in `scripts/e2e_comment_read_matrix.mjs`
-creates synthetic comments, compares public results with Django's current
-serializer, and checks pagination, both page loaders, hidden comments, and the
+creates synthetic comments, checks the retired Django URL returns 410, and
+checks pagination, both page loaders, hidden comments, and the
 private-post permission matrix. It cleans up the fixture in a `finally` block.
 The September 2024 archive has no comment rows, so archived-data parity for
 comments is not available from that backup.
 
 Comment creation, editing, and deletion now use React Router actions; see
-`docs/comment-write-cutover.md`. The old Django comment read URL remains
-available for clients that have not moved.
+`docs/comment-write-cutover.md`. The old Django comment read URL is now retired
+at the public gateway; see `docs/legacy-api-retirement.md`.
 
 Upstream guidance: [React Router server loaders](https://reactrouter.com/start/framework/data-loading)
 and [resource routes](https://reactrouter.com/how-to/resource-routes).
