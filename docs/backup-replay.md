@@ -49,12 +49,13 @@ present in the six-file December 2023 media archive.
    psql -X -1 -v ON_ERROR_STOP=1 -d NEW_DATABASE -f /private/path/replay.sql
    ```
 
-4. Confirm the counts above, `33` content types, `132` permissions, the five
-   Better Auth tables (`user`, `account`, `session`, `verification`,
-   `auth_legacy_user_map`), zero unvalidated foreign keys, and every imported
-   ID sequence at or above its table maximum. Run the pinned Better Auth schema
-   check on this clone before attaching the app. Restore media separately and
-   verify its referenced paths. Keep the original archive and checksum; remove
+4. Confirm the counts above, `33` content types, `132` permissions, the six
+   auth-related tables (`user`, `account`, `session`, `verification`,
+   `auth_legacy_user_map`, `rateLimit`), zero unvalidated foreign keys, and
+   every imported ID sequence at or above its table maximum. Run the pinned
+   Better Auth schema check on this clone before attaching the app. Restore
+   media separately and verify its referenced paths. Keep the original archive
+   and checksum; remove
    the generated replay file after the rehearsal because it contains private
    archived data.
 

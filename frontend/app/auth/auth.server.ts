@@ -68,7 +68,7 @@ function createAuth() {
       useSecureCookies: process.env.AUTH_SECURE_COOKIES === "false" ? false : !loopback,
       ipAddress: { ipAddressHeaders: ["x-real-ip"] },
     },
-    rateLimit: { enabled: true },
+    rateLimit: { enabled: true, storage: "database" },
     emailAndPassword: {
       enabled: true,
       disableSignUp: true,
@@ -122,11 +122,17 @@ export async function getReadyAuth() {
       // One database-wide initializer, even with multiple frontend workers.
       await client.query("SELECT pg_advisory_xact_lock(1414087241, 1096111176)");
       const { rows } = await client.query("SELECT to_regclass('public.user') AS auth_user_table");
-      const { toBeCreated, toBeAdded, runMigrations } = await getMigrations(current.auth.options);
+      const { toBeCreated, toBeAdded, toBeAddedIndexes, unsafeChanges, runMigrations } =
+        await getMigrations(current.auth.options);
       if (!rows[0].auth_user_table) {
         // Fresh web setup: create the initial Better Auth tables on first use.
         await runMigrations();
-      } else if (toBeCreated.length || toBeAdded.length) {
+      } else if (toBeCreated.length === 1 && toBeCreated[0].table === "rateLimit" &&
+          !toBeAdded.length && !toBeAddedIndexes.length && !unsafeChanges.length) {
+        // Existing restored sites need only this additive table. The advisory
+        // lock serializes frontend processes before any auth request proceeds.
+        await runMigrations();
+      } else if (toBeCreated.length || toBeAdded.length || toBeAddedIndexes.length || unsafeChanges.length) {
         throw new Error("Better Auth schema upgrade requires an explicit migration");
       }
       await client.query(`

@@ -34,11 +34,43 @@ For a restored 2024 archive, run the SQL-only replay in
 the `users.0016` deactivation trigger, which revokes Better Auth sessions for
 raw SQL deactivation. Normal Compose profiles have no Celery worker.
 
-The first request after a **fresh** web setup creates Better Auth's initial
-tables. If tables already exist and the pinned Better Auth version requires a
-schema change, requests fail closed until an explicit, reviewed migration is
+The fresh web setup baseline includes Better Auth's initial tables. If those
+tables are absent, the first auth request creates them. If tables already
+exist and the pinned Better Auth version requires a schema change, requests
+fail closed until an explicit, reviewed migration is
 run. Use the pinned Better Auth CLI and `npm run auth:schema-check` against a
 database clone before applying any future auth schema upgrade.
+
+The one reviewed exception is the additive `rateLimit` table. Better Auth
+1.7.30 now stores its login counters in PostgreSQL. The fresh SQL baseline and
+September 2024 replay include this table; an existing site missing only this
+table adds it under the auth initializer's PostgreSQL advisory lock. Other
+Better Auth schema changes still fail closed. Nginx overwrites `X-Real-IP`
+before forwarding auth requests, so a client-supplied address cannot select a
+new bucket. The separate registration and CAPTCHA recovery limits also remain
+in PostgreSQL.
+
+On a disposable production-image clone, three wrong-password attempts for an
+active archived account returned 401 and the fourth returned 429. The stored
+count remained three after a frontend restart, and the next request still
+returned 429. Unknown usernames also consumed the login bucket and reached
+429 after three attempts. Sixteen concurrent requests to the unsupported
+social sign-in endpoint, which has no account-row lock, produced three 404s
+and thirteen 429s; spoofed client-IP headers did not create extra buckets.
+The test removed only its disposable rate-limit rows. A separate empty database
+replayed the September archive in one transaction with the new table and
+passed the pinned Better Auth schema check; the CLI reported no pending
+migration. A successful archived-account sign-in and sign-out still worked
+after the route change. The repeatable
+`scripts/e2e_auth_rate_limit.mjs` probe requires `E2E_RATE_LIMIT_PROJECT`,
+`E2E_RATE_LIMIT_DATA_DIR`, `E2E_BASE_URL` (loopback HTTPS), and a matching
+`config/.allow-e2e-rate-limit` marker in that bind directory. Trust its
+disposable certificate with `NODE_EXTRA_CA_CERTS`. It verifies the container
+project labels and bind sources before it changes counters or restarts the
+frontend; run it only against a disposable clone.
+
+Upstream: [Better Auth rate-limit storage and proxy IP guidance](https://better-auth.com/docs/concepts/rate-limit)
+and [Better Auth migrations](https://better-auth.com/docs/concepts/cli).
 
 ## User transition
 

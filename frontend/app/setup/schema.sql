@@ -2687,4 +2687,16 @@ AFTER UPDATE OF is_active ON public.users_customuser
 FOR EACH ROW WHEN (OLD.is_active AND NOT NEW.is_active)
 EXECUTE FUNCTION public.users_revoke_better_auth_sessions_on_deactivation();
 
+-- Better Auth's database-backed request limiter. Keep this table in
+-- the fresh/archived replay baseline; existing sites add it under the auth
+-- initializer's advisory lock.
+CREATE TABLE public."rateLimit" (
+    id text NOT NULL,
+    key text NOT NULL,
+    count integer NOT NULL,
+    "lastRequest" bigint NOT NULL,
+    CONSTRAINT "rateLimit_pkey" PRIMARY KEY (id),
+    CONSTRAINT "rateLimit_key_key" UNIQUE (key)
+);
+
 -- PostgreSQL database dump complete

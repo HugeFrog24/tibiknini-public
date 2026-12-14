@@ -32,12 +32,20 @@ async function handle(request: Request) {
   }
   let signInUserId: string | null = null;
   if (request.method === "POST" && pathname.endsWith("/sign-in/username")) {
-    const body = await request.json();
+    const parsed = await request.json();
+    const body = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
     const captchaFailure = await verifyCaptcha(body.recaptcha || "");
     if (captchaFailure) return captchaFailure;
-    if (typeof body.username !== "string") return Response.json({ message: "Invalid credentials" }, { status: 401 });
-    const user = await importLegacyUser("username", body.username);
-    if (!user.canSignIn || !user.userId) return Response.json({ message: "Invalid credentials" }, { status: 401 });
+    const user = typeof body.username === "string"
+      ? await importLegacyUser("username", body.username) : null;
+    if (!user?.canSignIn || !user.userId) {
+      // Unknown and inactive usernames must consume the same IP rate limit as
+      // valid usernames. An invalid placeholder can never create a session.
+      const attempt = new Request(request, { body: JSON.stringify({ ...body, username: "!" }) });
+      const limited = await auth.handler(attempt);
+      if (limited.status === 403 || limited.status === 429 || limited.status >= 500) return limited;
+      return Response.json({ message: "Invalid credentials" }, { status: 401 });
+    }
     signInUserId = user.userId;
     delete body.recaptcha;
     request = new Request(request, { body: JSON.stringify(body) });

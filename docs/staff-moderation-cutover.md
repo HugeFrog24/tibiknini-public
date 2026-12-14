@@ -76,7 +76,8 @@ An immediate repeat after two API runs reached Better Auth's login limit at
 the browser's sign-in step. Its failed-run fixtures cleaned up to the archived
 counts. Restarting only the disposable frontend cleared the in-memory test
 counter, and the browser matrix passed again. Persistent authentication rate
-limiting remains a separate release-hardening task.
+limiting was added in the subsequent Better Auth batch; see
+[better-auth-cutover.md](better-auth-cutover.md).
 
 Upstream guidance: [React Router actions and fetchers](https://reactrouter.com/start/framework/actions),
 [React Router race conditions](https://reactrouter.com/explanation/race-conditions),
