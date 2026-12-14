@@ -1,7 +1,9 @@
 import React, { type MouseEvent as ReactMouseEvent, type ChangeEvent } from 'react';
 import { useState, useEffect, useRef } from "react";
 import { Button, Menu, MenuItem, IconButton, Box } from '@mui/material';
-import { PhotoCamera, Delete, Upload } from '@mui/icons-material';
+import PhotoCamera from '@mui/icons-material/PhotoCamera';
+import Delete from '@mui/icons-material/Delete';
+import Upload from '@mui/icons-material/Upload';
 import { Avatar } from '@mui/material';
 import { deleteProfileImage, uploadProfileImage } from '../utils/account-client';
 import { showToastMessage, showErrorToast } from '../constants/Constants';

@@ -68,6 +68,8 @@ web CAPTCHA recovery after email setup, as described below.
 
 The following rehearsals predate the SQL-only replay. Their Django migration
 steps describe the earlier method and are retained as historical test evidence.
+The current production-image web rehearsal is in
+[sql-only-restore-rehearsal.md](sql-only-restore-rehearsal.md).
 
 ## Better Auth rehearsal on the later September dump
 

@@ -2,12 +2,10 @@ import * as React from "react";
 import type { ReactNode, SyntheticEvent } from "react";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams, useLocation, useRevalidator, Link } from "react-router";
-import {
-    Edit as EditIcon,
-    Save as SaveIcon,
-    Close as CloseIcon,
-    Flag as FlagIcon
-} from '@mui/icons-material';
+import EditIcon from '@mui/icons-material/Edit';
+import SaveIcon from '@mui/icons-material/Save';
+import CloseIcon from '@mui/icons-material/Close';
+import FlagIcon from '@mui/icons-material/Flag';
 import Skeleton from "react-loading-skeleton";
 import {
     Tabs,

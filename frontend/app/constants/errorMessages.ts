@@ -1,10 +1,8 @@
 import { SvgIcon } from '@mui/material';
-import {
-    SentimentVeryDissatisfied as SadIcon,
-    Face as FaceIcon,
-    AccountCircle as AccountIcon,
-    Storage as ServerIcon
-} from '@mui/icons-material';
+import SadIcon from '@mui/icons-material/SentimentVeryDissatisfied';
+import FaceIcon from '@mui/icons-material/Face';
+import AccountIcon from '@mui/icons-material/AccountCircle';
+import ServerIcon from '@mui/icons-material/Storage';
 
 interface ErrorInfo {
     emoji: typeof SvgIcon;

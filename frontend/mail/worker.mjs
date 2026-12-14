@@ -18,6 +18,11 @@ const pool = new pg.Pool({
   connectionTimeoutMillis: 5000,
   query_timeout: 10000,
 });
+// PostgreSQL restarts can close an idle client between polls. Without this
+// listener, pg emits an unhandled pool error and terminates the worker.
+pool.on("error", (error) => {
+  console.error("Mail worker idle database connection closed:", error.message);
+});
 
 let lastPoll = 0;
 let stopping = false;

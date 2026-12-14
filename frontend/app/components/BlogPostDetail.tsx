@@ -1,12 +1,10 @@
 import * as React from "react";
 import { useNavigate, Link } from "react-router";
-import {
-    Favorite as FavoriteIcon,
-    Edit as EditIcon,
-    Share as ShareIcon,
-    Delete as DeleteIcon,
-    Flag as FlagIcon
-} from '@mui/icons-material';
+import FavoriteIcon from '@mui/icons-material/Favorite';
+import EditIcon from '@mui/icons-material/Edit';
+import ShareIcon from '@mui/icons-material/Share';
+import DeleteIcon from '@mui/icons-material/Delete';
+import FlagIcon from '@mui/icons-material/Flag';
 import ReactMarkdown from "react-markdown";
 import {
     Avatar,

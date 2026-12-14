@@ -2,7 +2,7 @@ import React, {useContext} from "react";
 import { useNavigate, useSearchParams } from 'react-router';
 import { Pagination as MuiPagination } from '@mui/material';
 import { Typography, Button, useTheme, Divider } from '@mui/material'; 
-import { Add as AddIcon } from '@mui/icons-material';
+import AddIcon from '@mui/icons-material/Add';
 import { Container, Grid, Box } from '@mui/material';
 
 import BlogPostCard, { BlogPost } from "../components/BlogPostCard";

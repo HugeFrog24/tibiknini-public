@@ -14,12 +14,10 @@ import {
   CircularProgress,
   Tooltip
 } from '@mui/material';
-import {
-  Notifications as NotificationsIcon,
-  MarkEmailRead as MarkEmailReadIcon,
-  Delete as DeleteIcon,
-  Clear as ClearIcon
-} from '@mui/icons-material';
+import NotificationsIcon from '@mui/icons-material/Notifications';
+import MarkEmailReadIcon from '@mui/icons-material/MarkEmailRead';
+import DeleteIcon from '@mui/icons-material/Delete';
+import ClearIcon from '@mui/icons-material/Clear';
 import { useNotifications } from '../hooks/useNotifications';
 
 const NotificationBell: React.FC = () => {
