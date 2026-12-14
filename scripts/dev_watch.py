@@ -18,8 +18,6 @@ SKIP_FILES = {".env", "requirements.lock", "Dockerfile"}
 SYNC_RULES = {
     "backend": [
         ("django-dev", "/usr/src/app"),
-        ("celery_worker-dev", "/usr/src/app"),
-        ("celery_beat-dev", "/usr/src/app"),
     ],
     "frontend/app": [("frontend-dev", "/app/app")],
     "frontend/presence": [("presence-dev", "/app/presence")],
@@ -33,7 +31,7 @@ SYNC_RULES = {
     "nginx/nginx.conf.dev": [("nginx-dev", "/etc/nginx/conf.d/default.conf.template")],
     "nginx/gateway-error.html": [("nginx-dev", "/var/www/html/_gateway-error.html")],
 }
-RESTART_ON_SYNC = {"django-dev", "celery_worker-dev", "celery_beat-dev", "presence-dev", "mail-worker-dev"}
+RESTART_ON_SYNC = {"django-dev", "presence-dev", "mail-worker-dev"}
 RESTART_FILES = {
     "frontend/vite.config.ts",
     "frontend/react-router.config.ts",
@@ -41,8 +39,8 @@ RESTART_FILES = {
     "nginx/gateway-error.html",
 }
 REBUILD_RULES = {
-    "backend/requirements.lock": ["django-dev", "celery_worker-dev", "celery_beat-dev"],
-    "backend/Dockerfile": ["django-dev", "celery_worker-dev", "celery_beat-dev"],
+    "backend/requirements.lock": ["django-dev"],
+    "backend/Dockerfile": ["django-dev"],
     "frontend/package.json": ["frontend-dev", "presence-dev", "mail-worker-dev"],
     "frontend/package-lock.json": ["frontend-dev", "presence-dev", "mail-worker-dev"],
     "frontend/Dockerfile.dev": ["frontend-dev", "presence-dev", "mail-worker-dev"],
@@ -135,7 +133,7 @@ def apply_changes(project, changes):
         if source not in REBUILD_RULES:
             print("Synced:", source, flush=True)
     if restart:
-        # Celery's shutdown can take several seconds; restart services together.
+        # Restart independent services together.
         with ThreadPoolExecutor(max_workers=len(restart)) as pool:
             futures = {
                 service: pool.submit(

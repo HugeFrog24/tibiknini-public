@@ -1,5 +1,6 @@
 import logging
 from celery import shared_task
+from django.conf import settings
 from .models import BlogPost
 
 logger = logging.getLogger(__name__)
@@ -34,6 +35,8 @@ def process_content_analysis(post_id):
     Args:
         post_id: ID of the BlogPost to analyze
     """
+    if settings.BETTER_AUTH_CUTOVER:
+        return {"success": False, "error": "Django content analysis retired"}
     try:
         from moderation.content_analyzer import content_analyzer
         
@@ -101,6 +104,8 @@ def send_post_notifications(post_id, action='created'):
         post_id: ID of the BlogPost
         action: 'created' or 'updated'
     """
+    if settings.BETTER_AUTH_CUTOVER:
+        return {"success": False, "error": "Django post notifications retired"}
     try:
         blog_post = BlogPost.objects.get(id=post_id)
         

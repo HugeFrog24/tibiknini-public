@@ -1,4 +1,5 @@
 from django.contrib.contenttypes.models import ContentType
+from django.conf import settings
 from rest_framework import mixins, permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -58,6 +59,8 @@ class ContentReportViewSet(
         Check the status of a moderation review task.
         Only staff members can check task status.
         """
+        if settings.BETTER_AUTH_CUTOVER:
+            return Response({"detail": "Legacy Celery task status has retired."}, status=410)
         if not request.user.is_staff:
             return Response(
                 {"detail": "You do not have permission to check task status."},

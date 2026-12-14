@@ -19,7 +19,8 @@ def send_moderation_notification(sender, instance, created, **kwargs):
     Signal to send notification when a report is reviewed and action is taken.
     """
     # Only send notification if the report was reviewed (not when created)
-    if not created and instance.reviewed_at and instance.verdict.startswith('upheld'):
+    if (not settings.BETTER_AUTH_CUTOVER and not created and instance.reviewed_at
+            and instance.verdict.startswith('upheld')):
         try:
             # Get the content object to find the affected user
             content_obj = instance.content_type.get_object_for_this_type(id=instance.object_id)
@@ -100,7 +101,7 @@ def send_warning_notification(sender, instance, created, **kwargs):
     """
     Signal to send notification when a user receives a warning.
     """
-    if created:
+    if created and not settings.BETTER_AUTH_CUTOVER:
         try:
             # Get site information for email context
             site_info = SiteInfo.objects.first()

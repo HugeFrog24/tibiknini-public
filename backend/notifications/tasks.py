@@ -1,6 +1,7 @@
 import logging
 
 from celery import shared_task
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
@@ -42,6 +43,8 @@ def create_notification(
     Returns:
         Dictionary with success status and notification details
     """
+    if settings.BETTER_AUTH_CUTOVER:
+        return {"success": False, "error": "Django notification tasks retired"}
     # Queued work from the retired comment and follow writers must not race
     # notifications inserted by React Router actions.
     if notification_type in (NotificationType.COMMENT_ON_POST, NotificationType.NEW_FOLLOWER):
@@ -141,6 +144,8 @@ def send_notification_email(self, notification_id: int)-> dict[str, Any]:
     Returns:
         Dictionary with success status and email details
     """
+    if settings.BETTER_AUTH_CUTOVER:
+        return {"success": False, "error": "Django notification mail retired"}
     try:
         notification = Notification.objects.get(id=notification_id)
         
@@ -231,6 +236,8 @@ def create_password_change_notification(user_id: int, change_datetime: str) -> d
     Returns:
         Dictionary with success status
     """
+    if settings.BETTER_AUTH_CUTOVER:
+        return {"success": False, "error": "Django password notifications retired"}
     try:
         # Create notification using the general notification task
         result = create_notification.delay(
@@ -263,6 +270,8 @@ def cleanup_old_notifications(days: int = 30) -> dict[str, Any]:
     Returns:
         Dictionary with cleanup results
     """
+    if settings.BETTER_AUTH_CUTOVER:
+        return {"success": False, "error": "Django notification cleanup retired"}
     try:
         from datetime import timedelta
         

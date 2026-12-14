@@ -58,7 +58,7 @@ python scripts/dev_watch.py
 ```
 
 Open the setup wizard at <http://127.0.0.1:8080/setup>. The dev profile keeps
-PostgreSQL, Redis, media, static files, Mailpit mail, and wizard configuration
+PostgreSQL, media, static files, Mailpit mail, and wizard configuration
 under the explicit `DEV_DATA_DIR` bind directory. It does not use the production
 database or `./config` directory. The web port can be changed with
 `DEV_WEB_PORT`; Mailpit is at <http://127.0.0.1:8025> and uses `DEV_MAIL_PORT`.
@@ -77,7 +77,7 @@ Compose Watch or `scripts/dev_watch.py` syncs `frontend/app` and
 `frontend/public` into the container; React Router/Vite then picks up edits
 without rebuilding. Presence and mail worker edits sync and restart their Node
 processes. Email jobs persist in PostgreSQL; see `docs/mail-notification-cutover.md`.
-Backend edits restart Django, Celery worker, and Celery beat; Nginx
+Backend edits restart Django; Nginx
 configuration edits restart Nginx. Dependency and Dockerfile edits
 trigger an image rebuild. This keeps `node_modules` inside the image. Keep the
 watch command running while editing.
@@ -92,12 +92,18 @@ docker compose --profile prod up
 The production profile still needs `secrets/django_secret_key.txt` for Django's
 signing key. Configure CAPTCHA and SMTP through the web setup wizard; no
 reCAPTCHA or email secret files are needed to start the services. PostgreSQL
-and Redis are reachable only within the Compose network. The production
-PostgreSQL, Redis, media, and static mounts are legacy named volumes.
+is reachable only within the Compose network. The production PostgreSQL,
+Redis archive, media, and static mounts are legacy named volumes.
 Set `DOMAIN_NAME` to the actual site host when deploying outside the original
 `boger.dev` domain; the auth URL and Django host checks both use it.
 Plan and verify a data migration before replacing those mounts with host bind
 directories on a production host.
+
+Celery workers, beat, and Redis are excluded from the normal `dev` and `prod`
+profiles. Older Redis data is preserved for a supervised queue audit through
+the opt-in `legacy-redis-dev` or `legacy-redis-prod` profile. See
+`docs/celery-cutover.md` before starting any legacy worker or restoring an old
+Redis archive.
 
 ## TODO
 - [ ] Test the project in different configurations and environments to improve stability.

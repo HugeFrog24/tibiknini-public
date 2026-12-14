@@ -1,4 +1,5 @@
 from django.contrib.auth import get_user_model
+from django.conf import settings
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 from django.template.loader import render_to_string
@@ -12,6 +13,8 @@ User = get_user_model()
 
 def schedule_policy_change_notifications(policy_instance, policy_type):
     """Schedule email notifications for all users about policy changes"""
+    if settings.BETTER_AUTH_CUTOVER:
+        return
     users = User.objects.filter(is_active=True)
     site_info = SiteInfo.objects.first()
 

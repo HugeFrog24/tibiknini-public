@@ -1,6 +1,7 @@
 import re
 import logging
 from typing import Any
+from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.utils import timezone
 
@@ -204,6 +205,8 @@ class ContentAnalyzer:
         analysis: dict[str, Any],
     ) -> None:
         """Send email notification when content is auto-hidden."""
+        if settings.BETTER_AUTH_CUTOVER:
+            return
         try:
             # Get the content author
             affected_user = None

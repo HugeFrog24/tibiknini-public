@@ -1,5 +1,6 @@
 import logging
 from celery import shared_task
+from django.conf import settings
 
 logger = logging.getLogger(__name__)
 
@@ -18,6 +19,8 @@ def cleanup_old_moderation_actions(days_old=90):
     Args:
         days_old: Number of days after which to consider actions as old
     """
+    if settings.BETTER_AUTH_CUTOVER:
+        return {"success": False, "error": "Django moderation cleanup retired"}
     from django.utils import timezone
     from datetime import timedelta
     from .models import ModerationAction
@@ -48,6 +51,8 @@ def generate_moderation_report():
     """
     Generate periodic moderation statistics report.
     """
+    if settings.BETTER_AUTH_CUTOVER:
+        return {"success": False, "error": "Use the live maintenance view"}
     from django.utils import timezone
     from datetime import timedelta
     from .models import ContentReport, UserWarning

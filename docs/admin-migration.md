@@ -25,15 +25,14 @@ have been removed. `/admin` and `/admin/*` redirect to `/manage`; its screens
 require a live Better Auth superuser. Production Nginx already sent those
 paths to React Router.
 
-Remaining work for Django runtime retirement:
-
-- Audit old Celery maintenance tasks and a restored Redis queue before
-  removing the Django worker and beat containers. The restored September
-  database has no custom periodic tasks; the current development database has
-  only Celery's built-in `celery.backend_cleanup` schedule. The web rule editor,
-  default-rule import, and manual post reanalysis replace `load_bad_words` and
-  `analyze_existing_content` workflows. Historical notifications and moderation
-  actions remain preserved pending an explicit retention policy.
+The normal Compose profiles no longer run Celery worker or beat. The restored
+September database has no custom periodic tasks; the current development
+database has only Celery's built-in `celery.backend_cleanup` schedule. The web
+rule editor, default-rule import, and manual post reanalysis replace
+`load_bad_words` and `analyze_existing_content` workflows. Historical
+notifications and moderation actions remain preserved pending a retention
+policy. See `docs/celery-cutover.md` for the Redis queue findings and the
+required audit before retiring any future production broker.
 
 On the disposable development stack, `scripts/e2e_admin_content_browser.mjs`
 covered tag CRUD and reuse, comment pinning/hiding, rule create/deactivate,

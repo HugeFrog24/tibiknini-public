@@ -12,6 +12,8 @@ def send_scheduled_email(subject, recipient_list, template_name, context):
     """
     Generic task for sending scheduled emails
     """
+    if settings.BETTER_AUTH_CUTOVER:
+        return {"success": False, "error": "Django mail tasks retired; use the Node outbox"}
     try:
         site_info = SiteInfo.objects.first()
         site_title = site_info.site_title if site_info else "Support"

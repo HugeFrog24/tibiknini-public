@@ -74,9 +74,6 @@ services:
       - media_volume:/var/www/media
       - ./config:/config
     environment:
-      CELERY_BROKER_URL: "redis://redis:6379/0"
-      CELERY_RESULT_BACKEND: "redis://redis:6379/0"
-      REDIS_HOST: "redis"
       DEBUG: "False"
       DOMAIN_NAME: ${DOMAIN_NAME:-boger.dev}
       MEDIA_PATH: /var/www/media
@@ -90,8 +87,6 @@ services:
     secrets:
       - django_secret_key
     depends_on:
-      redis:
-        condition: service_started
       postgres:
         condition: service_healthy
     command: sh -c "python manage.py collectstatic --noinput && exec daphne -b 0.0.0.0 -p 8000 backend.asgi:application"
@@ -117,9 +112,6 @@ services:
       DEV_WEB_PORT: ${DEV_WEB_PORT:-8080}
       MEDIA_PATH: /usr/src/app/media
       DJANGO_SETTINGS_MODULE: "backend.settings"
-      CELERY_BROKER_URL: "redis://redis-dev:6379/0"
-      CELERY_RESULT_BACKEND: "redis://redis-dev:6379/0"
-      REDIS_HOST: "redis-dev"
       POSTGRES_DB: tibiknini_dev
       POSTGRES_USER: tibiknini_dev
       POSTGRES_PASSWORD: dev-only-password
@@ -136,8 +128,6 @@ services:
     networks:
       - app_network
     depends_on:
-      redis-dev:
-        condition: service_healthy
       postgres-dev:
         condition: service_healthy
     healthcheck:
@@ -168,7 +158,7 @@ services:
       context: .
       dockerfile: backend/Dockerfile
       target: production
-    profiles: ["prod"]
+    profiles: ["legacy-celery-prod"]
     volumes:
       - media_volume:/var/www/media
       - ./config:/config
@@ -194,14 +184,14 @@ services:
       - django
     networks:
       - app_network
-    restart: always
+    restart: "no"
 
   celery_worker-dev:
     build:
       context: .
       dockerfile: backend/Dockerfile
       target: development
-    profiles: ["dev"]
+    profiles: ["legacy-celery-dev"]
     volumes:
       - ${DEV_DATA_DIR:-./dev-data}/config:/config
       - ${DEV_DATA_DIR:-./dev-data}/media:/usr/src/app/media
@@ -253,7 +243,7 @@ services:
       context: .
       dockerfile: backend/Dockerfile
       target: production
-    profiles: ["prod"]
+    profiles: ["legacy-celery-prod"]
     volumes:
       - media_volume:/var/www/media
       - ./config:/config
@@ -279,14 +269,14 @@ services:
       - django
     networks:
       - app_network
-    restart: always
+    restart: "no"
 
   celery_beat-dev:
     build:
       context: .
       dockerfile: backend/Dockerfile
       target: development
-    profiles: ["dev"]
+    profiles: ["legacy-celery-dev"]
     volumes:
       - ${DEV_DATA_DIR:-./dev-data}/config:/config
     environment:
@@ -548,8 +538,8 @@ services:
           path: ./frontend/package-lock.json
 
   redis:
-    image: redis:7-alpine
-    profiles: ["prod"]
+    image: ${LEGACY_REDIS_IMAGE:-redis:7-alpine}
+    profiles: ["legacy-redis-prod", "legacy-celery-prod"]
     volumes:
       - redis_data:/data
     command: redis-server --appendonly yes
@@ -574,8 +564,8 @@ services:
       - app_network
 
   redis-dev:
-    image: redis:7-alpine
-    profiles: ["dev"]
+    image: ${LEGACY_REDIS_IMAGE:-redis:7-alpine}
+    profiles: ["legacy-redis-dev", "legacy-celery-dev"]
     command: redis-server --appendonly yes
     volumes:
       - ${DEV_DATA_DIR:-./dev-data}/redis:/data

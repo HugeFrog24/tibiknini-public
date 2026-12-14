@@ -1,4 +1,5 @@
 from django.contrib.auth import get_user_model
+from django.conf import settings
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, status, viewsets
 from rest_framework.permissions import AllowAny, IsAuthenticated, IsAuthenticatedOrReadOnly
@@ -22,6 +23,8 @@ class BlogPostTaskStatusView(generics.GenericAPIView):
     permission_classes = [IsAuthenticated]
     
     def get(self, request, task_id):
+        if settings.BETTER_AUTH_CUTOVER:
+            return Response({"detail": "Legacy Celery task status has retired."}, status=410)
         task_id = resolve_task_receipt(task_id, request.user, "post-create")
         try:
             result = AsyncResult(task_id)
@@ -64,6 +67,8 @@ class BlogPostUpdateTaskStatusView(generics.GenericAPIView):
     permission_classes = [IsAuthenticated]
     
     def get(self, request, pk, task_id):
+        if settings.BETTER_AUTH_CUTOVER:
+            return Response({"detail": "Legacy Celery task status has retired."}, status=410)
         task_id = resolve_task_receipt(task_id, request.user, "post-update", pk)
         try:
             result = AsyncResult(task_id)
@@ -106,6 +111,8 @@ class BlogPostDeleteTaskStatusView(generics.GenericAPIView):
     permission_classes = [IsAuthenticated]
     
     def get(self, request, pk, task_id):
+        if settings.BETTER_AUTH_CUTOVER:
+            return Response({"detail": "Legacy Celery task status has retired."}, status=410)
         task_id = resolve_task_receipt(task_id, request.user, "post-delete", pk)
         try:
             result = AsyncResult(task_id)
@@ -192,6 +199,8 @@ class CommentTaskStatusView(generics.GenericAPIView):
     permission_classes = [IsAuthenticated]
     
     def get(self, request, post_id, task_id):
+        if settings.BETTER_AUTH_CUTOVER:
+            return Response({"detail": "Legacy Celery task status has retired."}, status=410)
         task_id = resolve_task_receipt(task_id, request.user, "comment", post_id)
         try:
             result = AsyncResult(task_id)

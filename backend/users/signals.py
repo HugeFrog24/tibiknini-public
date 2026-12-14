@@ -43,7 +43,7 @@ def send_welcome_email(sender, instance, created, **kwargs):
     """
     Signal to send a welcome email when a new user is created.
     """
-    if created:
+    if created and not settings.BETTER_AUTH_CUTOVER:
         try:
             # Get site information for email context
             site_info = SiteInfo.objects.first()
@@ -75,6 +75,7 @@ def send_password_change_notification(sender, instance, created, **kwargs):
     """
     if (
         not created
+        and not settings.BETTER_AUTH_CUTOVER
         and instance.has_usable_password()
         and hasattr(instance, "_password")
         and kwargs.get("update_fields") is None
