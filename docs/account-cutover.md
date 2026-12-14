@@ -1,8 +1,11 @@
 # Account cutover
 
 Better Auth owns login, sessions, credential changes, and password reset. The
-React Router account resource routes own registration, profile name, bio,
-image, and account deletion requests. The browser does not write those fields
+React Router account resource routes own registration, current-profile reads,
+profile name, bio, image, and account deletion requests. Login loads the
+current profile from `/account/me`, and protected route loaders use the same
+PostgreSQL-backed reader instead of the Django user API. The browser does not
+write those fields
 through the Django API when `BETTER_AUTH_CUTOVER=true`.
 
 The Django user row remains the content and permission identity. New

@@ -15,11 +15,21 @@ await build({
   platform: "node",
   format: "esm",
   packages: "external",
+  plugins: [{
+    name: "current-profile-test-double",
+    setup(builder) {
+      builder.onResolve({ filter: /current-profile\.server/ }, (args) =>
+        ({ path: args.path, namespace: "test-profile" }));
+      builder.onLoad({ filter: /.*/, namespace: "test-profile" }, () => ({
+        contents: "export async function getCurrentUserProfile() { return globalThis.__testProfile(); }",
+        loader: "js",
+      }));
+    },
+  }],
 });
 const { authorizeRoute, requireUser, requireStaff } = await import(pathToFileURL(output).href);
 
-const originalFetch = globalThis.fetch;
-process.env.API_URL = "http://api.test";
+const originalProfile = globalThis.__testProfile;
 
 function request(authenticated) {
   return new Request("http://site.test/reports", {
@@ -28,12 +38,9 @@ function request(authenticated) {
 }
 
 function asUser(user) {
-  globalThis.fetch = async (url) => {
-    assert.equal(url, "http://api.test/api/users/me/");
-    return new Response(JSON.stringify(user), {
-      status: user ? 200 : 401,
-      headers: { "content-type": "application/json" },
-    });
+  globalThis.__testProfile = async () => {
+    if (!user) throw new Response("Unauthorized", { status: 401 });
+    return user;
   };
 }
 
@@ -65,7 +72,7 @@ test("protected route permission matrix", async () => {
       }
     }
   } finally {
-    globalThis.fetch = originalFetch;
+    globalThis.__testProfile = originalProfile;
   }
 });
 
@@ -82,15 +89,15 @@ test("middleware stops child work when access is denied", async () => {
     assert.equal((await requireUser({ request: request(true) }, next)).status, 200);
     assert.equal(childCalls, 1);
   } finally {
-    globalThis.fetch = originalFetch;
+    globalThis.__testProfile = originalProfile;
   }
 });
 
-test("an API failure is not mistaken for an anonymous session", async () => {
+test("a profile read failure is not mistaken for an anonymous session", async () => {
   try {
-    globalThis.fetch = async () => new Response("unavailable", { status: 503 });
-    assert.equal(await outcome(() => authorizeRoute(request(true), "user")), 500);
+    globalThis.__testProfile = async () => { throw new Response("unavailable", { status: 503 }); };
+    assert.equal(await outcome(() => authorizeRoute(request(true), "user")), 503);
   } finally {
-    globalThis.fetch = originalFetch;
+    globalThis.__testProfile = originalProfile;
   }
 });

@@ -41,11 +41,11 @@ export default function LoginPage() {
       });
       if (!response.ok) throw new Error('Invalid login credentials or CAPTCHA challenge.');
 
-      // Django's CSRF cookie is needed for existing protected API writes.
-      await fetch('/api/set-csrf-token/', { credentials: 'include' });
-      const profile = await api.get('/users/me/');
-
-      updateUser(profile.data);
+      const profileResponse = await fetch('/account/me', { credentials: 'include' });
+      if (!profileResponse.ok) {
+        throw new Error('Signed in, but your profile could not be loaded. Reload the page.');
+      }
+      updateUser(await profileResponse.json());
       
       // Navigate to home page
       navigate('/');

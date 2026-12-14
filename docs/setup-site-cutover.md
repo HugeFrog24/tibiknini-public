@@ -11,8 +11,9 @@ backups still follow `docs/backup-replay.md`; the empty-install baseline is not
 a replacement for that historical normalization procedure.
 
 The initial admin is created in the legacy user and Better Auth tables in one
-transaction. Site setup stores the title, optional description, and explicit
-CAPTCHA mode. Google keys are required only when reCAPTCHA is chosen. Policies
+transaction. The wizard checks the same password policy as the server before
+submitting that step. Site setup stores the title, optional description, and
+explicit CAPTCHA mode. Google keys are required only when reCAPTCHA is chosen. Policies
 and moderation reasons are seeded from files in the frontend package. SMTP can
 be tested and saved against a local sink, or explicitly skipped. A skipped
 installation has no email password reset until a superuser configures SMTP in
@@ -40,9 +41,27 @@ and redirected to login. The schema and seed files also replayed into a second
 empty database with `psql -1 -v ON_ERROR_STOP=1`.
 
 Verification: frontend typecheck and production build; Django setup/recovery
-and permission tests; HTTP OOBE rehearsal. A fresh visual browser clickthrough,
-mixed-state UI checks, and restored-backup rehearsal remain release gates for
-this cutover.
+and permission tests; HTTP OOBE rehearsal. A Chromium run entered the database,
+site, and SMTP settings through the rendered wizard, tested SMTP, and reached
+`/login`. The admin form rendered and the disposable admin was created through
+the corresponding resource action. The run exposed a malformed TLS checkbox,
+which now renders as a normal labeled control. In the unfinished email state,
+blog, contact, terms, privacy, and unknown routes all redirected to setup. After
+completion, those routes reopened and the 404 page retained the site shell.
+The disposable admin then signed in through the browser, opened Settings, and
+saved a new site title; the public site-info response and rendered metadata
+reflected it. Login and protected loaders now read the current profile through
+React Router's `/account/me` reader, so this handoff does not need a Django
+profile API response.
+
+A separate database cloned from the previously restored September archive
+started at the email step with its three users and ten posts intact. The new
+SMTP action completed against Mailpit; the archived users and posts remained,
+and the missing reCAPTCHA key still offered the explicit recovery route. The
+original backup restore procedure and production image deployment checks remain
+separate release gates. The tagged Browser and Computer tools failed during
+kernel initialization in this run; Chromium browser scenarios and screenshots
+provided the visible checks.
 
 Upstream references: [React Router actions](https://reactrouter.com/start/framework/actions),
 [resource routes](https://reactrouter.com/how-to/resource-routes),

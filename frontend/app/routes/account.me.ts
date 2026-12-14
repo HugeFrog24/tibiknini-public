@@ -1,4 +1,4 @@
-import type { ActionFunctionArgs } from "react-router";
+import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import {
   AccountInputError,
   deleteAccount,
@@ -11,6 +11,19 @@ import {
   updateAccountName,
 } from "../auth/account.server";
 import { prepareAccountImageDirectory } from "../auth/account-image.server";
+import { getCurrentUserProfile } from "../auth/current-profile.server";
+
+export async function loader({ request }: LoaderFunctionArgs) {
+  try {
+    await requireFinishedSetup();
+    return Response.json(await getCurrentUserProfile(request),
+      { headers: { "cache-control": "no-store" } });
+  } catch (error) {
+    if (error instanceof Response) return error;
+    console.error("Current profile read failed:", error);
+    return Response.json({ detail: "Profile is temporarily unavailable" }, { status: 503 });
+  }
+}
 
 export async function action({ request }: ActionFunctionArgs) {
   if (request.method !== "PATCH" && request.method !== "DELETE") {

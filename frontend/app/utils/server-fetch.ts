@@ -1,4 +1,5 @@
 import { getApiUrl } from "../env.server";
+import { getCurrentUserProfile } from "../auth/current-profile.server";
 import { getPostById, listPublishedPosts } from "../content/posts.server";
 
 async function fetchFromApi(path: string, options: RequestInit = {}) {
@@ -29,11 +30,7 @@ export async function fetchAuthenticatedUser(request: Request) {
   if (!/(?:^|;\s*)(?:__Secure-)?better-auth\.session_token=/.test(request.headers.get('Cookie') || '')) {
     return null;
   }
-  return fetchFromApi('/users/me/', {
-    headers: {
-      Cookie: request.headers.get('Cookie') || '',
-    },
-  });
+  return getCurrentUserProfile(request);
 }
 
 export async function fetchPublicBlogPosts(page?: number, request?: Request) {

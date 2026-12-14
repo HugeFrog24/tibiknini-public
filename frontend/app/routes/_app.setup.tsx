@@ -1,9 +1,10 @@
 import { redirect } from 'react-router';
 import React, { useState, useEffect } from "react";
-import { Container, TextField, Button, CircularProgress, Typography, Box, styled, LinearProgress, MenuItem } from "@mui/material";
+import { Container, TextField, Button, CircularProgress, Typography, Box, styled, LinearProgress, MenuItem, Checkbox, FormControlLabel } from "@mui/material";
 import { Stepper, Step, StepLabel, StepConnector, stepConnectorClasses, StepIconProps } from '@mui/material';
 import { useNavigate } from 'react-router';
 import { getSetupStatus } from '../setup/setup-config.server';
+import { validateNewPassword } from '../auth/password-policy';
 import { object, string, number, boolean, ref } from 'yup';
 import { useFormik } from 'formik';
 import Check from '@mui/icons-material/Check';
@@ -189,7 +190,13 @@ export default function SetupWizard() {
             validationSchema: object({
                 admin_username: string().required("Required"),
                 admin_email: string().email("Invalid email address").required("Required"),
-                admin_password: string().min(8, "Password should be at least 8 characters").required("Required"),
+                admin_password: string().required("Required").test(
+                    'password-policy', function (value) {
+                        if (!value) return true;
+                        const message = validateNewPassword(value,
+                            this.parent.admin_username || '', this.parent.admin_email || '');
+                        return message ? this.createError({ message }) : true;
+                    }),
                 admin_password2: string().oneOf([ref("admin_password")], "Passwords must match").required("Required")
             }),
             isComplete: (status: SetupStatus) => status.superuser_exists
@@ -493,7 +500,13 @@ export default function SetupWizard() {
 
                 <form onSubmit={formik.handleSubmit} noValidate>
                     <Box sx={{ mb: 4 }}>
-                        {steps[currentStep].fields.filter(field => !field.visibleWhen || field.visibleWhen(formik.values)).map(field => (
+                        {steps[currentStep].fields.filter(field => !field.visibleWhen || field.visibleWhen(formik.values)).map(field => field.type === 'checkbox' ? (
+                            <FormControlLabel key={field.id} label={field.label} control={
+                                <Checkbox id={field.id} name={field.id}
+                                    checked={Boolean(formik.values[field.id as keyof FormValues])}
+                                    onChange={formik.handleChange} disabled={isLoading} />
+                            } />
+                        ) : (
                             <TextField
                                 key={field.id}
                                 id={field.id}
