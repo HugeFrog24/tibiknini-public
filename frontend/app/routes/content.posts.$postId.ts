@@ -1,8 +1,8 @@
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
-import { requireFinishedSetup, requireSameOrigin, requireSameOriginJson } from "../auth/account.server";
+import { requireFinishedSetup, requireSameOrigin } from "../auth/account.server";
 import { getPostById } from "../content/posts.server";
 import { ModerationRuleError } from "../content/moderation.server";
-import { deletePost, PostInputError, readPostJson, updatePost } from "../content/writes.server";
+import { deletePost, PostInputError, readPostWrite, updatePost } from "../content/writes.server";
 
 export async function loader({ params, request }: LoaderFunctionArgs) {
   await requireFinishedSetup();
@@ -16,12 +16,12 @@ export async function action({ params, request }: ActionFunctionArgs) {
     return new Response("Method not allowed", { status: 405 });
   }
   try {
-    if (method === "DELETE") requireSameOrigin(request);
-    else requireSameOriginJson(request);
+    requireSameOrigin(request);
     await requireFinishedSetup();
     const id = params.postId || "";
+    const input = method === "DELETE" ? null : await readPostWrite(request);
     const result = method === "DELETE" ? await deletePost(request, id) :
-      await updatePost(request, id, await readPostJson(request), method === "PATCH");
+      await updatePost(request, id, input!.fields, method === "PATCH", input!.imageFile);
     return Response.json({ status: "completed", result }, {
       headers: { "cache-control": "no-store" },
     });

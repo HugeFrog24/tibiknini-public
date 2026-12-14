@@ -1,8 +1,8 @@
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
-import { requireFinishedSetup, requireSameOriginJson } from "../auth/account.server";
+import { requireFinishedSetup, requireSameOrigin } from "../auth/account.server";
 import { listPublishedPosts } from "../content/posts.server";
 import { ModerationRuleError } from "../content/moderation.server";
-import { createPost, PostInputError, readPostJson } from "../content/writes.server";
+import { createPost, PostInputError, readPostWrite } from "../content/writes.server";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   await requireFinishedSetup();
@@ -16,9 +16,10 @@ export async function loader({ request }: LoaderFunctionArgs) {
 export async function action({ request }: ActionFunctionArgs) {
   if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
   try {
-    requireSameOriginJson(request);
+    requireSameOrigin(request);
     await requireFinishedSetup();
-    const result = await createPost(request, await readPostJson(request));
+    const input = await readPostWrite(request);
+    const result = await createPost(request, input.fields, input.imageFile);
     return Response.json({ status: "completed", result }, {
       status: 201, headers: { "cache-control": "no-store" },
     });

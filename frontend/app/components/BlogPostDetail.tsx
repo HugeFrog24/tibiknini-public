@@ -48,6 +48,7 @@ export interface BlogPost {
     id: number;
     title: string;
     content: string;
+    image: string | null;
     author: Author;
     pub_date: string;
     tags: { name: string; color: string }[];
@@ -267,6 +268,12 @@ export default function BlogPostDetail({ post, comments = [], reportReasons = []
                     </Link>
                 </Box>
 
+                {post.image && (
+                    <Box component="img" src={post.image} alt={post.title}
+                        sx={{ display: 'block', width: '100%', maxHeight: 560,
+                            objectFit: 'contain', borderRadius: 1, mb: 3 }} />
+                )}
+
                 {post.tags && post.tags.length > 0 && (
                     <Box sx={{ mb: 3 }}>
                         {post.tags.map((tag) => (
@@ -274,9 +281,11 @@ export default function BlogPostDetail({ post, comments = [], reportReasons = []
                                 key={tag.name}
                                 label={tag.name}
                                 size="small"
+                                variant="outlined"
                                 sx={{ 
                                     mr: 1, 
                                     mb: 1,
+                                    borderColor: tag.color,
                                     '&:hover': {
                                         backgroundColor: 'primary.light'
                                     }

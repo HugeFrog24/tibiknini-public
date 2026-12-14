@@ -27,6 +27,14 @@ interface BlogPostFormProps {
     initialPost?: BlogPost;
 }
 
+function editorColor(value: string | null | undefined) {
+    if (value && /^#[0-9a-f]{6}$/i.test(value)) return value;
+    if (value && /^#[0-9a-f]{3}$/i.test(value)) {
+        return `#${value[1]}${value[1]}${value[2]}${value[2]}${value[3]}${value[3]}`;
+    }
+    return '#FFFFFF';
+}
+
 const StyledBox = styled(Box)(({ theme }) => ({
     '& .MuiTextField-root': {
         marginBottom: theme.spacing(2),
@@ -46,12 +54,38 @@ const BlogPostForm: React.FC<BlogPostFormProps> = ({ previousPath, initialPost }
     const [isDraft, setIsDraft] = useState(initialPost?.is_draft ?? false);
     const [title, setTitle] = useState(initialPost?.title ?? "");
     const [content, setContent] = useState(initialPost?.content ?? "");
+    const [tagsText, setTagsText] = useState(initialPost?.tags.map((tag) => tag.name).join(', ') ?? '');
+    const [accentColor, setAccentColor] = useState(editorColor(initialPost?.accent_color));
+    const [imageFile, setImageFile] = useState<File | null>(null);
+    const [removeImage, setRemoveImage] = useState(false);
+    const [imagePreview, setImagePreview] = useState<string | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [processingStatus, setProcessingStatus] = useState<string>('');
 
     const isAdminEditingOthersPost = Boolean(post && user?.is_staff && post.author.id !== user.id);
 
     const handleToggleDraft = () => setIsDraft(!isDraft);
+
+    useEffect(() => {
+        if (!imageFile) {
+            setImagePreview(null);
+            return;
+        }
+        const url = URL.createObjectURL(imageFile);
+        setImagePreview(url);
+        return () => URL.revokeObjectURL(url);
+    }, [imageFile]);
+
+    const chooseImage = (file: File | undefined) => {
+        if (!file) return;
+        if (file.size > 2 * 1024 * 1024 ||
+            !['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(file.type)) {
+            toast.warning('Choose a JPEG, PNG, GIF or WebP image of at most 2 MB');
+            return;
+        }
+        setImageFile(file);
+        setRemoveImage(false);
+    };
 
     const handleSave = async (isDraft: boolean) => {
         setIsSubmitting(true);
@@ -64,10 +98,22 @@ const BlogPostForm: React.FC<BlogPostFormProps> = ({ previousPath, initialPost }
             return;
         }
 
+        const tags = [...new Set(tagsText.split(',').map((tag) => tag.trim().toLowerCase()).filter(Boolean))];
+        if (tags.length > 20 || tags.some((tag) => !/^[a-z0-9]{1,50}$/.test(tag))) {
+            toast.warning('Use at most 20 tags with letters and numbers only');
+            setIsSubmitting(false);
+            setProcessingStatus('');
+            return;
+        }
+
         const postData: BlogPostInput = {
             title: title,
             content: content,
             is_draft: isDraft,
+            accent_color: accentColor,
+            tags,
+            imageFile,
+            ...(removeImage ? { image_action: 'remove' as const } : {}),
         };
 
         try {
@@ -135,6 +181,10 @@ const BlogPostForm: React.FC<BlogPostFormProps> = ({ previousPath, initialPost }
                     setTitle(fetchedPost.title);
                     setContent(fetchedPost.content);
                     setIsDraft(fetchedPost.is_draft ?? false);
+                    setTagsText(fetchedPost.tags.map((tag) => tag.name).join(', '));
+                    setAccentColor(editorColor(fetchedPost.accent_color));
+                    setImageFile(null);
+                    setRemoveImage(false);
                 } catch (error) {
                     console.error("Failed to fetch post for editing:", error);
                     toast.error(TOAST_MESSAGES.POST.LOAD_ERROR);
@@ -224,6 +274,50 @@ const BlogPostForm: React.FC<BlogPostFormProps> = ({ previousPath, initialPost }
                 onChange={(e) => setContent(e.target.value)}
                 disabled={isSubmitting}
             />
+            <TextField
+                label="Tags"
+                fullWidth
+                value={tagsText}
+                onChange={(e) => setTagsText(e.target.value)}
+                helperText="Separate tags with commas. New tags are created when you save."
+                disabled={isSubmitting}
+            />
+            {[...new Map(tagsText.split(',').map((tag) => tag.trim()).filter(Boolean)
+                .map((tag) => [tag.toLowerCase(), tag] as const)).values()].map((tag) => (
+                <Chip key={tag.toLowerCase()} label={tag} size="small" sx={{ mr: 1, mb: 2 }} />
+            ))}
+            <TextField
+                label="Accent color"
+                type="color"
+                value={accentColor}
+                onChange={(e) => setAccentColor(e.target.value)}
+                disabled={isSubmitting}
+                slotProps={{ htmlInput: { 'aria-label': 'Accent color' } }}
+            />
+            <Box sx={{ mb: 2 }}>
+                <Typography variant="subtitle1" sx={{ mb: 1 }}>Cover image</Typography>
+                <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/gif,image/webp"
+                    aria-label="Cover image"
+                    disabled={isSubmitting}
+                    onChange={(event) => {
+                        chooseImage(event.target.files?.[0]);
+                        event.target.value = '';
+                    }}
+                />
+                <Typography variant="caption" display="block">
+                    JPEG, PNG, GIF or WebP, up to 2 MB. Saved as a JPEG cover image.
+                </Typography>
+                {(imagePreview || (!removeImage && post?.image)) && (
+                    <Box component="img" src={imagePreview || post?.image || undefined}
+                        alt="Cover preview" sx={{ display: 'block', maxWidth: '100%', maxHeight: 300, mt: 1 }} />
+                )}
+                {(imageFile || (!removeImage && post?.image)) && (
+                    <Button variant="outlined" onClick={() => { setImageFile(null); setRemoveImage(true); }}
+                        disabled={isSubmitting} sx={{ mt: 1 }}>Remove image</Button>
+                )}
+            </Box>
         </StyledBox>
     );
 };

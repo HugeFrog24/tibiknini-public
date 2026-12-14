@@ -29,6 +29,10 @@ interface BlogPostInput {
     title: string;
     content: string;
     is_draft: boolean;
+    accent_color: string;
+    tags: string[];
+    imageFile?: File | null;
+    image_action?: 'remove';
 }
 
 interface PostWriteResult {
@@ -43,14 +47,30 @@ interface PostWriteResult {
 }
 
 async function writePost(path: string, method: string, input?: BlogPostInput, key?: string): Promise<PostWriteResult> {
+    const fields = input ? {
+        title: input.title, content: input.content, is_draft: input.is_draft,
+        accent_color: input.accent_color, tags: input.tags,
+        ...(input.image_action ? { image_action: input.image_action } : {}),
+    } : undefined;
+    let body: BodyInit | undefined;
+    if (input?.imageFile) {
+        const form = new FormData();
+        form.set('title', input.title);
+        form.set('content', input.content);
+        form.set('is_draft', String(input.is_draft));
+        form.set('accent_color', input.accent_color);
+        form.set('tags', JSON.stringify(input.tags));
+        form.set('image', input.imageFile);
+        body = form;
+    } else if (fields) body = JSON.stringify(fields);
     const response = await fetch(path, {
         method,
         credentials: 'same-origin',
         headers: {
-            ...(input ? { 'Content-Type': 'application/json' } : {}),
+            ...(input && !input.imageFile ? { 'Content-Type': 'application/json' } : {}),
             ...(key ? { 'Idempotency-Key': key } : {}),
         },
-        body: input ? JSON.stringify(input) : undefined,
+        body,
     });
     const data = await response.json().catch(() => null);
     if (!response.ok || data?.status !== 'completed' || !data.result?.success) {
@@ -62,7 +82,7 @@ async function writePost(path: string, method: string, input?: BlogPostInput, ke
 }
 
 export const useBlogPost = () => {
-    const createAttempt = useRef<{ fingerprint: string; key: string } | null>(null);
+    const createAttempt = useRef<{ fingerprint: string; imageFile: File | null; key: string } | null>(null);
     const fetchBlogPost = async (id: string | number): Promise<BlogPost> => {
         const response = await fetch(`/content/posts/${id}`, { credentials: 'same-origin' });
         if (!response.ok) throw new Error(`Failed to load post (${response.status})`);
@@ -72,9 +92,11 @@ export const useBlogPost = () => {
     return {
         fetchBlogPost,
         createBlogPost: async (post: BlogPostInput) => {
-            const fingerprint = JSON.stringify(post);
-            if (createAttempt.current?.fingerprint !== fingerprint) {
-                createAttempt.current = { fingerprint, key: crypto.randomUUID() };
+            const { imageFile, ...fields } = post;
+            const fingerprint = JSON.stringify(fields);
+            if (createAttempt.current?.fingerprint !== fingerprint ||
+                createAttempt.current?.imageFile !== (imageFile || null)) {
+                createAttempt.current = { fingerprint, imageFile: imageFile || null, key: crypto.randomUUID() };
             }
             const attempt = createAttempt.current;
             const result = await writePost('/content/posts', 'POST', post, attempt.key);
