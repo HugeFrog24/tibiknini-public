@@ -7,8 +7,8 @@ mount and a reachable PostgreSQL service. The database step writes
 `backend.env` atomically after schema creation. `frontend/app/setup/schema.sql`
 and `schema-seed.sql` are the current empty-install baseline, including Django
 content types and permissions needed by the shared data model. Archived SQL
-backups still follow `docs/backup-replay.md`; the empty-install baseline is not
-a replacement for that historical normalization procedure.
+backups follow the SQL-only builder in `docs/backup-replay.md`, which combines
+that baseline with the archive-specific data mapping.
 
 The initial admin is created in the legacy user and Better Auth tables in one
 transaction. The wizard checks the same password policy as the server before

@@ -286,6 +286,7 @@ INSERT INTO public.django_migrations (id, app, name, applied) VALUES (85, 'users
 INSERT INTO public.django_migrations (id, app, name, applied) VALUES (86, 'users', '0015_remove_customuser_profile_alter_profile_user', '2026-12-13 19:29:52.237786+00');
 INSERT INTO public.django_migrations (id, app, name, applied) VALUES (87, 'core', '0001_squashed_0010_privacypolicy_document_type_termsofservice_title', '2026-12-13 19:29:52.249083+00');
 INSERT INTO public.django_migrations (id, app, name, applied) VALUES (88, 'users', '0001_initial_squashed_0008_alter_customuser_username', '2026-12-13 19:29:52.252251+00');
+INSERT INTO public.django_migrations (id, app, name, applied) VALUES (89, 'users', '0016_revoke_better_auth_sessions_on_deactivation', CURRENT_TIMESTAMP);
 
 
 --
@@ -306,7 +307,7 @@ SELECT pg_catalog.setval('public.django_content_type_id_seq', 33, true);
 -- Name: django_migrations_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.django_migrations_id_seq', 88, true);
+SELECT pg_catalog.setval('public.django_migrations_id_seq', 89, true);
 
 
 --

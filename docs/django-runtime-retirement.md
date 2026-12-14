@@ -25,11 +25,10 @@ PBKDF2 hash shape as an archived Django row, so first login still exercises
 Better Auth's import path. The retired Django task invocation was removed from
 the post race matrix because there is no worker or Django service to run it.
 
-`backend/` remains as offline historical migration code. The September 2024
-data-only backups still require the Django migration sequence documented in
-`docs/backup-replay.md`. Moving that replay to an independent SQL migration
-path is the next data portability batch; removing the runtime does not make
-the archived backup directly loadable into a fresh database.
+`backend/` remains as historical migration code. The September 2024 data-only
+backups now use the SQL-only replay in `docs/backup-replay.md`, which builds on
+the versioned current schema snapshot and never runs Django migrations. The
+unmodified archives still cannot load directly into a fresh database.
 
 ## Verification
 

@@ -30,10 +30,10 @@ setup appear unfinished. The React Router service must be able to reach the
 database. The production frontend port is internal to Compose; Nginx routes
 auth requests to it and blocks `/internal/` from public access.
 
-For a restored 2024 archive, run the offline Django migration sequence in
-`docs/backup-replay.md` before enabling traffic. Migration `users.0016` also
-revokes Better Auth sessions for raw SQL deactivation, so a later reactivation
-cannot revive an old session. Normal Compose profiles have no Celery worker.
+For a restored 2024 archive, run the SQL-only replay in
+`docs/backup-replay.md` before enabling traffic. The versioned schema includes
+the `users.0016` deactivation trigger, which revokes Better Auth sessions for
+raw SQL deactivation. Normal Compose profiles have no Celery worker.
 
 The first request after a **fresh** web setup creates Better Auth's initial
 tables. If tables already exist and the pinned Better Auth version requires a
@@ -126,8 +126,7 @@ are also on React Router; see `docs/staff-moderation-cutover.md`. The
 notification inbox and preferences have moved too; see
 `docs/notification-inbox-cutover.md`. Public profiles and follows have moved
 too; see `docs/profile-follow-cutover.md`. Remaining data portability work
-includes an independent archived-backup migration path, production media bind
-mounts, and restored-release validation. Admin
+includes production media bind mounts and restored-release validation. Admin
 inspection and maintenance now run through `/manage`; see
 `docs/admin-migration.md`. Presence and its
 WebSocket session check have moved to Node; see `docs/presence-cutover.md`. Account deletion

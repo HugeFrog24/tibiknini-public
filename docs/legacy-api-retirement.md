@@ -5,7 +5,8 @@ and return JSON `410 Gone` for `/api` and every other `/api/` path. The retired
 response has `Cache-Control: no-store`; it does not depend on Django or a
 completed web setup. Nginx no longer waits for Django to become healthy.
 The normal Compose profiles no longer start a Django container. The archived
-Python code remains in `backend/` for offline backup replay work.
+Python code remains in `backend/` as historical migration code. The archived
+backup replay now uses `scripts/build_2024_replay.py` and the SQL baseline.
 
 | Former Django API purpose | Current public path |
 | --- | --- |

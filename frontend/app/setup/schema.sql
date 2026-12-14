@@ -2672,6 +2672,19 @@ ALTER TABLE ONLY public.users_profile
     ADD CONSTRAINT users_profile_user_id_2112e78d_fk_users_customuser_id FOREIGN KEY (user_id) REFERENCES public.users_customuser(id) DEFERRABLE INITIALLY DEFERRED;
 
 
---
+-- Preserve the raw-SQL deactivation guard from users.0016. The archived
+-- Django migration runner is no longer part of normal setup or replay.
+CREATE FUNCTION public.users_revoke_better_auth_sessions_on_deactivation()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    DELETE FROM public."session" WHERE "userId" = NEW.uuid::text;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER users_revoke_better_auth_sessions_on_deactivation
+AFTER UPDATE OF is_active ON public.users_customuser
+FOR EACH ROW WHEN (OLD.is_active AND NOT NEW.is_active)
+EXECUTE FUNCTION public.users_revoke_better_auth_sessions_on_deactivation();
+
 -- PostgreSQL database dump complete
---

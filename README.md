@@ -2,9 +2,10 @@
 
 This project is a multi-user blog platform. React Router serves the site and
 server routes, Better Auth handles login, PostgreSQL stores the data, and
-Nginx is the public gateway. The archived Django schema and migration code
-remain under `backend/` for the September 2024 backup replay procedure; no
-Django web service runs in the normal Compose profiles.
+Nginx is the public gateway. The September 2024 backups replay through the
+versioned SQL baseline and `scripts/build_2024_replay.py` without running
+Django migrations. Historical Django code remains under `backend/`; no Django
+web service runs in the normal Compose profiles.
 
 ## Tech Stack
 ### Containerization

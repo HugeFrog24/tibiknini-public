@@ -60,7 +60,7 @@ Implementation references: [Django `on_delete`](https://docs.djangoproject.com/e
 [node-postgres transactions](https://node-postgres.com/features/transactions),
 [PostgreSQL row locks](https://www.postgresql.org/docs/15/explicit-locking.html#LOCKING-ROWS).
 
-After Django migrations and `auth migrate --config ./auth.ts --yes`, run
+After loading the versioned schema and running `auth migrate --config ./auth.ts --yes`, run
 `npm run auth:schema-check` from `frontend/`. The deployment workflow does
 this against a fresh database. For the September 2024 archive, follow
 [backup-replay.md](backup-replay.md) in an isolated database before checking
