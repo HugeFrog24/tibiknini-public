@@ -1,9 +1,9 @@
 import * as React from "react";
 import { LoaderFunctionArgs } from "react-router";
 import { useLoaderData } from "react-router";
-import { fetchPublicBlogPost, fetchPublicComments } from "../utils/server-fetch";
+import { listPostComments } from "../content/comments.server";
 
-export async function loader({ params }: LoaderFunctionArgs) {
+export async function loader({ params, request }: LoaderFunctionArgs) {
   const { postId } = params;
   
   if (!postId) {
@@ -11,12 +11,7 @@ export async function loader({ params }: LoaderFunctionArgs) {
   }
 
   try {
-    // The comments API returns an empty page even if the post does not exist.
-    await fetchPublicBlogPost(postId);
-    const commentPage = await fetchPublicComments(postId);
-    if (!Array.isArray(commentPage?.results)) {
-      throw new Response("Invalid comments response", { status: 502 });
-    }
+    const commentPage = await listPostComments(postId, request);
     const comments = commentPage.results;
     return { comments };
   } catch (error) {

@@ -52,10 +52,6 @@ export async function fetchPublicBlogPost(postId: string, request?: Request) {
   return getPostById(postId, request);
 }
 
-export async function fetchPublicComments(postId: string) {
-  return fetchFromApi(`/blog/posts/id/${postId}/comments/`);
-}
-
 export async function fetchReportReasons() {
   return fetchFromApi('/moderation/reasons/');
 }

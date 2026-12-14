@@ -45,14 +45,14 @@ const POST_SELECT = `
   ) tags ON true
 `;
 
-function mediaUrl(name: string | null): string | null {
+export function mediaUrl(name: string | null): string | null {
   if (!name) return null;
   const parts = name.replace(/\\/g, "/").split("/");
   if (parts.some((part) => !part || part === "." || part === "..")) return null;
   return `/media/${parts.map(encodeURIComponent).join("/")}`;
 }
 
-function dbId(value: string): number {
+export function dbId(value: string): number {
   const id = Number(value);
   if (!Number.isSafeInteger(id)) throw new Response("Invalid stored ID", { status: 500 });
   return id;
@@ -82,7 +82,7 @@ function serializePost(row: PostRow) {
   };
 }
 
-async function viewerFrom(request?: Request): Promise<Viewer> {
+export async function viewerFrom(request?: Request): Promise<Viewer> {
   if (!request || !/(?:^|;\s*)(?:__Secure-)?better-auth\.session_token=/.test(
     request.headers.get("cookie") || "",
   )) return null;
@@ -101,7 +101,7 @@ function parsePage(page: number): number {
   return page;
 }
 
-function parsePostId(postId: string): number {
+export function parsePostId(postId: string): number {
   if (!/^[1-9]\d*$/.test(postId) || !Number.isSafeInteger(Number(postId))) {
     throw new Response("Post not found", { status: 404 });
   }

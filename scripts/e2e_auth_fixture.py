@@ -11,7 +11,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.conf import settings
 from django.db import connection, transaction
 
-from blog.models import BlogPost, Like
+from blog.models import BlogPost, Comment, Like
 from moderation.models import BadWord, ContentAnalysisResult, ContentReport, ReportReason
 
 
@@ -61,6 +61,26 @@ if action == "create":
             author=users["author"], title=f"E2E hidden {data['tag']}",
             content="Hidden post", is_draft=False, hidden=True,
         )
+        comment_ids = []
+        hidden_comment_id = None
+        if data.get("comment_read_fixture"):
+            for index in range(12):
+                comment_ids.append(Comment.objects.create(
+                    blog_post=post, author=users["reader"],
+                    content=f"E2E visible comment {index} {data['tag']}",
+                ).id)
+            hidden_comment_id = Comment.objects.create(
+                blog_post=post, author=users["reader"],
+                content=f"E2E hidden comment {data['tag']}", hidden=True,
+            ).id
+            Comment.objects.create(
+                blog_post=draft, author=users["reader"],
+                content=f"E2E draft comment {data['tag']}",
+            )
+            Comment.objects.create(
+                blog_post=hidden, author=users["reader"],
+                content=f"E2E private comment {data['tag']}",
+            )
         Like.objects.create(user=users["reader"], post=post)
         reason = ReportReason.objects.create(name=f"E2E reason {data['tag']}")
         critical_word = f"e2ecritical{data['tag']}"
@@ -71,6 +91,7 @@ if action == "create":
     print("E2E_JSON=" + json.dumps({
         "post_id": post.id, "draft_id": draft.id, "hidden_id": hidden.id,
         "reason_id": reason.id, "critical_word": critical_word,
+        "comment_ids": comment_ids, "hidden_comment_id": hidden_comment_id,
     }))
 
 elif action == "analysis":

@@ -5,7 +5,6 @@ import slugify from "slugify";
 import BlogPostDetail from "../components/BlogPostDetail";
 import {
   fetchPublicBlogPost,
-  fetchPublicComments,
   fetchReportReasons,
   createComment,
   updateComment,
@@ -13,6 +12,7 @@ import {
   reportComment,
   reportPost
 } from "../utils/server-fetch";
+import { listPostComments } from "../content/comments.server";
 import type { LoaderData } from "../routes/_app";
 
 export async function loader({ params, request }: LoaderFunctionArgs) {
@@ -26,10 +26,7 @@ export async function loader({ params, request }: LoaderFunctionArgs) {
     // Fetch post, comments, and report reasons in parallel
     const [post, commentsData, reportReasonsData] = await Promise.all([
       fetchPublicBlogPost(postId, request),
-      fetchPublicComments(postId).catch(error => {
-        console.error('Error fetching comments:', error);
-        return { results: [] }; // Return empty results on error
-      }),
+      listPostComments(postId, request),
       fetchReportReasons().catch(error => {
         console.error('Error fetching report reasons:', error);
         return { results: [] }; // Return empty results on error
