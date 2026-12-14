@@ -75,7 +75,7 @@ class PermissionMatrixTests(TestCase):
                 ("anonymous", None, 401),
                 ("reader", self.reader, 403),
                 ("staff", self.staff, 403),
-                ("superuser", self.superuser, 200),
+                ("superuser", self.superuser, 410 if settings.BETTER_AUTH_CUTOVER else 200),
             ):
                 with self.subTest(method=method, role=role):
                     value = f"{method}-{role}"
@@ -98,7 +98,7 @@ class PermissionMatrixTests(TestCase):
             ("anonymous", None, 401),
             ("reader", self.reader, 403),
             ("staff", self.staff, 403),
-            ("superuser", self.superuser, 200),
+            ("superuser", self.superuser, 410 if settings.BETTER_AUTH_CUTOVER else 200),
         ):
             with self.subTest(role=role):
                 response = self.client_for(user).put(

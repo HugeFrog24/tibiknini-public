@@ -3,7 +3,7 @@ import React, { useState, useEffect } from "react";
 import { Container, TextField, Button, CircularProgress, Typography, Box, styled, LinearProgress, MenuItem } from "@mui/material";
 import { Stepper, Step, StepLabel, StepConnector, stepConnectorClasses, StepIconProps } from '@mui/material';
 import { useNavigate } from 'react-router';
-import api from '../utils/api';
+import { getSetupStatus } from '../setup/setup-config.server';
 import { object, string, number, boolean, ref } from 'yup';
 import { useFormik } from 'formik';
 import Check from '@mui/icons-material/Check';
@@ -48,6 +48,7 @@ interface FormValues {
     db_user: string;
     db_password: string;
     site_title: string;
+    site_description: string;
     captcha_mode: string;
     recaptcha_site_key: string;
     recaptcha_secret_key: string;
@@ -131,18 +132,19 @@ function ColorlibStepIcon(props: StepIconProps) {
 
 // Loader function for server-side checks
 export async function loader() {
-    try {
-        const response = await fetch(`${process.env.API_URL}/api/setup/status/`);
-        const data = await response.json();
-        
-        if (data.status === 'complete') {
-            return redirect('/');
-        }
-        
-        return { status: data.status };
-    } catch {
-        return { status: 'error' };
-    }
+    const data = await getSetupStatus();
+    if (data.status === 'complete') return redirect('/');
+    return data;
+}
+
+async function postSetup(path: string, body: Record<string, unknown>): Promise<SetupStatus> {
+    const response = await fetch(path, {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || data.error || 'Setup request failed');
+    return data as SetupStatus;
 }
 
 export default function SetupWizard() {
@@ -198,6 +200,7 @@ export default function SetupWizard() {
             description: "Enter the site title and choose bot protection for login and registration.",
             fields: [
                 { id: "site_title", label: "Site Title", type: "text", required: true },
+                { id: "site_description", label: "Site Description (optional)", type: "text" },
                 { id: "captcha_mode", label: "Bot Protection", type: "text", required: true, options: [
                     { value: "none", label: "No external CAPTCHA (use other protection on public sites)" },
                     { value: "recaptcha", label: "Google reCAPTCHA" }
@@ -207,9 +210,14 @@ export default function SetupWizard() {
             ],
             validationSchema: object({
                 site_title: string().required("Required"),
+                site_description: string().max(5000, "Use at most 5,000 characters"),
                 captcha_mode: string().oneOf(["none", "recaptcha"]).required("Required"),
-                recaptcha_site_key: string().required("Required"),
-                recaptcha_secret_key: string().required("Required")
+                recaptcha_site_key: string().when('captcha_mode', {
+                    is: 'recaptcha', then: schema => schema.required('Required'),
+                }),
+                recaptcha_secret_key: string().when('captcha_mode', {
+                    is: 'recaptcha', then: schema => schema.required('Required'),
+                })
             }),
             isComplete: (status: SetupStatus) => status.site_title_set
         },
@@ -255,25 +263,22 @@ export default function SetupWizard() {
     useEffect(() => {
         const checkSetupStatus = async () => {
             try {
-                const response = await api.get<SetupStatus>('/setup/status/');
-                const statusData = response.data;
+                const response = await fetch('/setup/status', { credentials: 'same-origin' });
+                const statusData = await response.json() as SetupStatus;
+                if (statusData.status !== 'complete' && statusData.status !== 'incomplete') {
+                    throw new Error('Invalid setup status');
+                }
                 setSetupStatus(statusData);
-                
+
                 // If all steps are complete, redirect to login
                 if (isSetupComplete(statusData)) {
                     navigate("/login", { state: { reason: 'SETUP_COMPLETE' } });
                     return;
                 }
-                
+
                 setCurrentStep(findNextIncompleteStep(statusData));
-            } catch (error: any) {
-                if (error.response && error.response.status === 503) {
-                    const statusData = error.response.data;
-                    setSetupStatus(statusData);
-                    setCurrentStep(findNextIncompleteStep(statusData));
-                } else {
-                    showToastMessage('SETUP', 'STATUS_ERROR');
-                }
+            } catch {
+                showToastMessage('SETUP', 'STATUS_ERROR');
             } finally {
                 setIsLoading(false);
                 setStatusFetched(true);
@@ -308,6 +313,7 @@ export default function SetupWizard() {
             db_user: "",
             db_password: "",
             site_title: "",
+            site_description: "",
             captcha_mode: "none",
             recaptcha_site_key: "",
             recaptcha_secret_key: "",
@@ -329,7 +335,7 @@ export default function SetupWizard() {
             const currentFields = steps[currentStep].fields.filter(f => !f.visibleWhen || f.visibleWhen(values)).map(f => f.id);
             const currentValidationSchema = steps[currentStep].validationSchema;
             let errors: { [key: string]: string } = {};
-            
+
             currentFields.forEach(field => {
                 try {
                     currentValidationSchema.validateSyncAt(field, values);
@@ -337,9 +343,9 @@ export default function SetupWizard() {
                     errors[field] = err.message;
                 }
             });
-            
+
             formik.setErrors(errors);
-            
+
             if (Object.keys(errors).length === 0) {
                 if (currentStep === 3 && Boolean(values.smtp_username) !== Boolean(values.smtp_password)) {
                     errors.smtp_username = "Enter both SMTP credentials, or leave both blank";
@@ -351,7 +357,7 @@ export default function SetupWizard() {
                 }
                 try {
                     if (currentStep === 0) {
-                        const response = await api.post('/setup/', {
+                        const response = await postSetup('/setup/database', {
                             db_host: values.db_host,
                             db_port: values.db_port,
                             db_name: values.db_name,
@@ -359,30 +365,32 @@ export default function SetupWizard() {
                             db_password: values.db_password
                         });
                         showToastMessage('SETUP', 'DATABASE_SUCCESS');
-                        setSetupStatus(response.data);
+                        setSetupStatus(response);
                         formik.setFieldValue('db_password', '', false);
                     } else if (currentStep === 1) {
-                        const response = await api.post('/create-superuser/', {
+                        const response = await postSetup('/setup/admin', {
                             admin_username: values.admin_username,
                             admin_email: values.admin_email,
-                            admin_password: values.admin_password
+                            admin_password: values.admin_password,
+                            admin_password2: values.admin_password2
                         });
                         showToastMessage('SETUP', 'ADMIN_USER_SUCCESS');
-                        setSetupStatus(response.data);
+                        setSetupStatus(response);
                         formik.setFieldValue('admin_password', '', false);
                         formik.setFieldValue('admin_password2', '', false);
                     } else if (currentStep === 2) {
-                        const response = await api.post('/setup/site-info/', {
+                        const response = await postSetup('/setup/site', {
                             site_title: values.site_title,
+                            site_description: values.site_description,
                             captcha_mode: values.captcha_mode,
                             recaptcha_site_key: values.recaptcha_site_key,
                             recaptcha_secret_key: values.recaptcha_secret_key
                         });
                         showToastMessage('SETUP', 'SITE_INFO_SUCCESS');
-                        setSetupStatus(response.data);
+                        setSetupStatus(response);
                         formik.setFieldValue('recaptcha_secret_key', '', false);
                     } else if (currentStep === 3) {
-                        const response = await api.post('/setup/email/', {
+                        const response = await postSetup('/setup/email', {
                             host: values.smtp_host,
                             port: values.smtp_port,
                             username: values.smtp_username,
@@ -391,12 +399,12 @@ export default function SetupWizard() {
                             use_tls: values.smtp_use_tls
                         });
                         showToastMessage('SETUP', 'EMAIL_CONFIG_SUCCESS');
-                        setSetupStatus(response.data);
+                        setSetupStatus(response);
                         formik.setFieldValue('smtp_password', '', false);
                         navigate("/login", { state: { reason: 'SETUP_COMPLETE' } });
                     }
-                } catch {
-                    showToastMessage('SETUP', 'GENERAL_ERROR');
+                } catch (error) {
+                    showErrorToast(error, 'Could not save this setup step');
                 }
             } else {
                 let touchedFields = currentFields.reduce((acc: { [key: string]: boolean }, field) => {
@@ -410,15 +418,20 @@ export default function SetupWizard() {
     });
 
     const handleTestEmail = async () => {
-        if (!formik.values.smtp_from_email) {
+        if (!formik.values.smtp_from_email || !formik.values.smtp_host || !formik.values.smtp_port) {
             showToastMessage('SETUP', 'EMAIL_REQUIRED');
             return;
         }
-        
+
         setSendingTestEmail(true);
         try {
-            await api.post('/setup/test-email/', {
-                email: formik.values.smtp_from_email
+            await postSetup('/setup/test-email', {
+                host: formik.values.smtp_host,
+                port: formik.values.smtp_port,
+                username: formik.values.smtp_username,
+                password: formik.values.smtp_password,
+                from_email: formik.values.smtp_from_email,
+                use_tls: formik.values.smtp_use_tls,
             });
             showToastMessage('SETUP', 'TEST_EMAIL_SUCCESS');
         } catch (error: any) {
@@ -426,6 +439,19 @@ export default function SetupWizard() {
             showErrorToast(error, 'Failed to send test email');
         }
         setSendingTestEmail(false);
+    };
+
+    const handleSkipEmail = async () => {
+        setIsLoading(true);
+        try {
+            const response = await postSetup('/setup/email', { skip: true });
+            setSetupStatus(response);
+            navigate('/login', { state: { reason: 'SETUP_COMPLETE' } });
+        } catch (error) {
+            showErrorToast(error, 'Could not skip email setup');
+        } finally {
+            setIsLoading(false);
+        }
     };
 
     if (!statusFetched) {
@@ -493,8 +519,9 @@ export default function SetupWizard() {
                     </Box>
 
                     {currentStep === 3 && (
-                        <Box mt={2} display="flex" justifyContent="center">
+                        <Box mt={2} display="flex" justifyContent="center" gap={2}>
                             <Button
+                                type="button"
                                 variant="outlined"
                                 color="primary"
                                 onClick={handleTestEmail}
@@ -502,6 +529,9 @@ export default function SetupWizard() {
                                 startIcon={sendingTestEmail ? <CircularProgress size={20} /> : null}
                             >
                                 {sendingTestEmail ? 'Sending...' : 'Send Test Email'}
+                            </Button>
+                            <Button type="button" variant="text" onClick={handleSkipEmail} disabled={isLoading}>
+                                Skip email for now
                             </Button>
                         </Box>
                     )}

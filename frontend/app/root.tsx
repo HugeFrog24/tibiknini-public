@@ -7,33 +7,34 @@ import {
   ScrollRestoration,
   type MetaFunction,
 } from 'react-router';
-import { fetchSiteTitle } from "./utils/server-fetch";
+import { getPublicSiteInfo } from "./setup/setup-config.server";
 import { CssBaseline } from '@mui/material';
 import ErrorShell from './components/ErrorShell';
 import ErrorComponent from './components/ErrorComponent';
 
 export async function loader() {
   try {
-    const siteData = await fetchSiteTitle();
+    const siteData = await getPublicSiteInfo();
     return {
       siteData
     };
   } catch {
     return {
-      siteData: { site_name: "Tibiknini" }
+      siteData: { site_name: "Tibiknini", site_description: "" }
     };
   }
 }
 
 export const meta: MetaFunction<typeof loader> = ({ data }) => {
   const siteName = data?.siteData?.site_name || "Tibiknini";
+  const description = data?.siteData?.site_description || `Welcome to ${siteName}`;
   
   return [
     { title: siteName },
-    { name: "description", content: `Welcome to ${siteName}` },
+    { name: "description", content: description },
     // OpenGraph tags
     { property: "og:title", content: siteName },
-    { property: "og:description", content: `Welcome to ${siteName}` },
+    { property: "og:description", content: description },
     { property: "og:type", content: "website" },
   ];
 };

@@ -1,8 +1,7 @@
-import { createHash } from "node:crypto";
-import { getApiUrl } from "../env.server";
 import { requireFinishedSetup, requireSameOrigin } from "./account.server";
-import { bridgeSecret, getReadyAuth, getSetupConfig, importLegacyUser } from "./auth.server";
+import { getReadyAuth, getSetupConfig, importLegacyUser } from "./auth.server";
 import { verifyCompatiblePassword } from "./password.server";
+import { publishConfig, SETUP_LOCK } from "../setup/setup-config.server";
 
 export async function captchaRecoveryAvailable(): Promise<boolean> {
   const { pool } = await getReadyAuth();
@@ -87,28 +86,47 @@ export async function recoverCaptcha(request: Request) {
   if (!imported.canSignIn || imported.userId !== admin.uuid) {
     throw new Response("Admin credentials were not accepted.", { status: 401 });
   }
-  const response = await fetch(`${getApiUrl()}/internal/setup/captcha-recovery/`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "x-auth-bridge-secret": bridgeSecret(),
-    },
-    body: JSON.stringify({
-      admin_uuid: admin.uuid,
-      credential_fingerprint: createHash("sha256").update(hash).digest("hex"),
-      captcha_mode: mode,
-      recaptcha_site_key: mode === "recaptcha" ? siteKey : "",
-      recaptcha_secret_key: mode === "recaptcha" ? secretKey : "",
-    }),
-    signal: AbortSignal.timeout(5000),
-  });
-  if (response.status === 409) {
-    throw new Response("Bot protection changed. Reload this page.", { status: 409 });
-  }
-  if (response.status === 403) {
-    throw new Response("Admin credentials were not accepted.", { status: 401 });
-  }
-  if (!response.ok) {
-    throw new Response("Could not save bot protection settings.", { status: 503 });
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock($1, $2)", SETUP_LOCK);
+    const lockedAdmin = await client.query(`
+      SELECT id, uuid::text AS uuid, is_active, is_superuser, password_change_required
+      FROM users_customuser WHERE lower(username) = $1 FOR UPDATE
+    `, [username]);
+    const current = lockedAdmin.rows[0];
+    if (!current?.is_active || !current.is_superuser || current.password_change_required ||
+        current.uuid !== admin.uuid) {
+      throw new Response("Admin credentials were not accepted.", { status: 401 });
+    }
+    const credential = await client.query(`
+      SELECT account.password FROM auth_legacy_user_map mapping
+      JOIN account ON account."userId" = mapping.auth_user_id
+        AND account."providerId" = 'credential'
+      WHERE mapping.legacy_user_id = $1 AND mapping.auth_user_id = $2
+      FOR UPDATE OF account
+    `, [current.id, current.uuid]);
+    if (credential.rows[0]?.password !== hash) {
+      throw new Response("Admin credentials changed. Reload this page.", { status: 409 });
+    }
+    const site = await client.query(`
+      SELECT id, captcha_mode, recaptcha_site_key
+      FROM core_siteinfo ORDER BY id LIMIT 1 FOR UPDATE
+    `);
+    if (!site.rows[0] || site.rows[0].captcha_mode !== "recaptcha" ||
+        (site.rows[0].recaptcha_site_key && getSetupConfig().RECAPTCHA_SECRET_KEY)) {
+      throw new Response("Bot protection changed. Reload this page.", { status: 409 });
+    }
+    await client.query(`
+      UPDATE core_siteinfo SET captcha_mode = $1, recaptcha_site_key = $2,
+        last_updated = now() WHERE id = $3
+    `, [mode, mode === "recaptcha" ? siteKey : "", site.rows[0].id]);
+    publishConfig({ RECAPTCHA_SECRET_KEY: mode === "recaptcha" ? secretKey : null });
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
   }
 }

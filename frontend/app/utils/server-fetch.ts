@@ -24,10 +24,6 @@ async function fetchFromApi(path: string, options: RequestInit = {}) {
   return response.json();
 }
 
-export async function fetchSiteTitle() {
-  return fetchFromApi('/core/site-title/');
-}
-
 export async function fetchAuthenticatedUser(request: Request) {
   // Anonymous page views should not call the protected profile API.
   if (!/(?:^|;\s*)(?:__Secure-)?better-auth\.session_token=/.test(request.headers.get('Cookie') || '')) {

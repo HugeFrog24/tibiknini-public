@@ -1,11 +1,12 @@
 from unittest.mock import patch
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from core.models import SMTPSettings
 
 
+@override_settings(BETTER_AUTH_CUTOVER=False)
 class EmailSetupTests(TestCase):
     setup_status = {"database_configured": True, "superuser_exists": True, "site_title_set": True, "email_configured": False}
 
@@ -49,3 +50,12 @@ class EmailSetupTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertFalse(SMTPSettings.objects.exists())
         smtp.assert_not_called()
+
+
+class CutoverSetupTests(TestCase):
+    @override_settings(BETTER_AUTH_CUTOVER=True)
+    def test_legacy_setup_writes_are_retired(self):
+        client = APIClient()
+        for path in ("/api/setup/", "/api/create-superuser/", "/api/setup/site-info/",
+                     "/api/setup/email/", "/api/setup/test-email/"):
+            self.assertEqual(client.post(path, {}, format="json").status_code, 410, path)

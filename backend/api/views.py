@@ -43,6 +43,8 @@ class SetupWriteGuard:
     def dispatch(self, request, *args, **kwargs):
         if request.method != "POST":
             return super().dispatch(request, *args, **kwargs)
+        if settings.BETTER_AUTH_CUTOVER:
+            return JsonResponse({"detail": "Use the React Router setup wizard."}, status=410)
         try:
             with setup_write_lock():
                 return super().dispatch(request, *args, **kwargs)
@@ -422,6 +424,8 @@ class SetupEmailView(SetupWriteGuard, APIView):
 @api_view(["POST"])
 def send_test_email(request):
     """Send a test email using the current SMTP configuration"""
+    if settings.BETTER_AUTH_CUTOVER:
+        return Response({"detail": "Use the React Router setup wizard."}, status=410)
     if all(get_setup_status().values()):
         return Response({"detail": "Setup is already complete."}, status=403)
     try:

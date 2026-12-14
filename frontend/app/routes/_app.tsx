@@ -2,9 +2,9 @@ import React, { useMemo } from 'react';
 import { Outlet, redirect, useLoaderData } from 'react-router';
 import type { UserContextType } from '../contexts/UserContext';
 import { User } from '../types/user';
-import { fetchSiteTitle, fetchAuthenticatedUser } from '../utils/server-fetch';
+import { fetchAuthenticatedUser } from '../utils/server-fetch';
 import usePresence from '../hooks/usePresence';
-import { getApiUrl } from '../env.server';
+import { getPublicSiteInfo, getSetupStatus } from '../setup/setup-config.server';
 import type { Route } from './+types/_app';
 import SiteShell from '../components/SiteShell';
 import ErrorShell from '../components/ErrorShell';
@@ -19,17 +19,10 @@ export interface LoaderData {
 // requests from client navigation. A parent loader alone cannot gate them.
 export const middleware: Route.MiddlewareFunction[] = [
   async ({ request }, next) => {
-    const response = await fetch(`${getApiUrl()}/api/setup/status/`);
-    const data = await response.json().catch(() => null);
-    const incomplete = response.status === 503 && data?.status === 'incomplete';
-    const complete = response.status === 200 && data?.status === 'complete';
-
-    if (!incomplete && !complete) {
-      throw new Response('Setup status unavailable', { status: 503 });
-    }
+    const setup = await getSetupStatus();
 
     const pathname = new URL(request.url).pathname.replace(/\.data$/, '').replace(/\/+$/, '') || '/';
-    if (incomplete && pathname !== '/setup') {
+    if (setup.status === 'incomplete' && pathname !== '/setup') {
       throw redirect('/setup');
     }
 
@@ -40,7 +33,7 @@ export const middleware: Route.MiddlewareFunction[] = [
 export const loader = async ({ request }: { request: Request }) => {
   try {
     const [siteData, userData] = await Promise.allSettled([
-      fetchSiteTitle(),
+      getPublicSiteInfo(),
       fetchAuthenticatedUser(request)
     ]);
 

@@ -1,3 +1,4 @@
+from django.conf import settings
 from rest_framework import generics
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
@@ -21,6 +22,16 @@ class SiteInfoView(generics.RetrieveUpdateAPIView):
     def get_object(self):
         return SiteInfo.objects.first()
 
+    def update(self, request, *args, **kwargs):
+        if settings.BETTER_AUTH_CUTOVER:
+            return Response({"detail": "Use the React Router site settings route."}, status=410)
+        return super().update(request, *args, **kwargs)
+
+    def partial_update(self, request, *args, **kwargs):
+        if settings.BETTER_AUTH_CUTOVER:
+            return Response({"detail": "Use the React Router site settings route."}, status=410)
+        return super().partial_update(request, *args, **kwargs)
+
 
 
 class SiteTitleView(generics.RetrieveAPIView):
@@ -37,6 +48,8 @@ class SiteTitleView(generics.RetrieveAPIView):
         return SiteInfo.objects.first()
 
     def put(self, request, *args, **kwargs):
+        if settings.BETTER_AUTH_CUTOVER:
+            return Response({"detail": "Use the React Router site settings route."}, status=410)
         site_info = self.get_object()
         site_info.site_title = request.data.get('site_name')
         site_info.save()
@@ -61,3 +74,4 @@ class TermsOfServiceView(generics.RetrieveAPIView):
         terms_of_service = TermsOfService.objects.first()
         terms_of_service.content = terms_of_service.get_content()
         return terms_of_service
+from django.conf import settings

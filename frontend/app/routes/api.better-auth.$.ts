@@ -1,18 +1,11 @@
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
-import { getApiUrl } from "../env.server";
+import { getSetupStatus } from "../setup/setup-config.server";
 import { getReadyAuth, importLegacyUser } from "../auth/auth.server";
 import { verifyCaptcha } from "../auth/captcha.server";
 import { validateNewPassword } from "../auth/password-policy";
 
 async function setupComplete() {
-  try {
-    const response = await fetch(`${getApiUrl()}/api/setup/status/`, {
-      signal: AbortSignal.timeout(3000),
-    });
-    return response.status === 200;
-  } catch {
-    return false;
-  }
+  return (await getSetupStatus()).status === "complete";
 }
 
 function safeResetOrigin(request: Request) {

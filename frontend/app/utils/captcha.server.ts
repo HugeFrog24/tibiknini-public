@@ -1,4 +1,4 @@
-import { getApiUrl } from '../env.server';
+import { getReadyAuth, getSetupConfig } from '../auth/auth.server';
 
 export interface CaptchaConfig {
   mode: 'none' | 'recaptcha';
@@ -6,21 +6,15 @@ export interface CaptchaConfig {
 }
 
 export async function fetchCaptchaConfig(): Promise<CaptchaConfig> {
-  const apiUrl = process.env.API_URL || getApiUrl();
-  const response = await fetch(`${apiUrl}/api/auth/captcha-config/`);
-  if (!response.ok) {
-    throw new Response('Unable to load CAPTCHA configuration', { status: 503 });
-  }
-
-  const data = await response.json();
-  if (data.mode !== 'none' && data.mode !== 'recaptcha') {
+  const { pool } = await getReadyAuth();
+  const { rows } = await pool.query<{ captcha_mode: string; recaptcha_site_key: string }>(
+    "SELECT captcha_mode, recaptcha_site_key FROM core_siteinfo ORDER BY id LIMIT 1",
+  );
+  const site = rows[0];
+  if (!site || (site.captcha_mode !== 'none' && site.captcha_mode !== 'recaptcha')) {
     throw new Response('Invalid CAPTCHA configuration', { status: 503 });
   }
-
-  return {
-    mode: data.mode,
-    siteKey: data.mode === 'recaptcha'
-      ? data.site_key || process.env.VITE_RECAPTCHA_SITE_KEY || null
-      : null,
-  };
+  return { mode: site.captcha_mode,
+    siteKey: site.captcha_mode === 'recaptcha' && getSetupConfig().RECAPTCHA_SECRET_KEY ?
+      site.recaptcha_site_key || null : null };
 }

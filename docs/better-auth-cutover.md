@@ -127,8 +127,10 @@ are also on React Router; see `docs/staff-moderation-cutover.md`. The
 notification inbox and preferences have moved too; see
 `docs/notification-inbox-cutover.md`. Public profiles and follows have moved
 too; see `docs/profile-follow-cutover.md`. Remaining unification work includes
-other notification producers, other Django routes, and administration before
-retiring the bridge.
+other notification producers, the account/profile session bridge, policy and
+contact routes, media and presence, and administration before retiring Django.
+First-run setup and site settings have a React Router implementation; see
+`docs/setup-site-cutover.md` for its rehearsal and remaining release gates.
 
 Current upstream references: [React Router integration](https://better-auth.com/docs/integrations/react-router),
 [username plugin](https://better-auth.com/docs/plugins/username),

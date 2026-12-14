@@ -62,8 +62,10 @@ def get_setup_status():
     email_configured = False
 
     credentials_present = False
+    email_skipped = False
     if env_path.exists():
         config = dotenv_values(env_path)
+        email_skipped = config.get("EMAIL_SETUP_SKIPPED") == "true"
         required_settings = [
             "POSTGRES_DB",
             "POSTGRES_USER",
@@ -90,9 +92,8 @@ def get_setup_status():
             site_info = SiteInfo.objects.first()
             site_title_set = bool(site_info and site_info.site_title)
             smtp_settings = SMTPSettings.objects.first()
-            email_configured = bool(
-                smtp_settings
-                and smtp_settings.is_configured
+            email_configured = email_skipped or bool(
+                smtp_settings and smtp_settings.is_configured
             )
     except DatabaseError:
         pass

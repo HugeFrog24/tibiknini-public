@@ -4,6 +4,7 @@ import { getApiUrl } from "../env.server";
 import { bridgeSecret, getReadyAuth } from "./auth.server";
 import { hashCompatiblePassword } from "./password.server";
 import { validateNewPassword } from "./password-policy";
+export { requireFinishedSetup } from "../setup/setup-config.server";
 
 export class AccountInputError extends Error {
   constructor(public fields: Record<string, string>, public status = 400) {
@@ -44,18 +45,6 @@ export async function readAccountJson(request: Request): Promise<Record<string, 
     // Return the same response for malformed JSON and other invalid shapes.
   }
   throw new Response("Invalid JSON", { status: 400 });
-}
-
-export async function requireFinishedSetup() {
-  try {
-    const response = await fetch(`${getApiUrl()}/api/setup/status/`, {
-      signal: AbortSignal.timeout(3000),
-    });
-    if (response.status === 200) return;
-  } catch {
-    // A missing setup status must fail closed.
-  }
-  throw new Response("Setup required", { status: 503 });
 }
 
 function normalizedRegistration(input: Record<string, unknown>) {
