@@ -53,10 +53,10 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Audit Python dependencies
+      - name: Audit standalone Redis inspection dependency
         run: |
           python -m pip install pip-audit
-          python -m pip_audit -r backend/requirements.lock --no-deps --disable-pip
+          python -m pip_audit -r scripts/redis-audit-requirements.txt --no-deps --disable-pip
 
       - name: Install PostgreSQL client for the fresh schema check
         run: |
@@ -71,25 +71,17 @@ jobs:
           npm run typecheck
           npm run build
           npm run test:permissions
+          npm run test:password
           PGPASSWORD="$POSTGRES_PASSWORD" psql -h "$POSTGRES_HOST" -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
             -v ON_ERROR_STOP=1 -1 -f app/setup/schema.sql -f app/setup/schema-seed.sql
           npx auth migrate --config ./auth.ts --yes
           npm run auth:schema-check
 
-      - name: Audit migration spike dependencies
-        working-directory: migration/auth-spike
-        run: |
-          npm ci
-          npm audit --audit-level=moderate
-          npm test
-          node --check auth.mjs
-          node --check setup.mjs
-          node --check spike.mjs
-
       - name: Build production images
         run: |
           docker build -f frontend/Dockerfile ./frontend
           docker build -f nginx/Dockerfile .
+          docker build -f scripts/redis-audit.Dockerfile .
 
   publish:
     if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/prod' && github.event.repository.name == 'tibiknini-public' }}

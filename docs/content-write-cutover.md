@@ -2,7 +2,7 @@
 
 The web editor now writes posts through React Router resource actions at
 `/content/posts` and `/content/posts/:postId`. The actions use the replayed
-`blog_blogpost` tables, Better Auth sessions, live Django staff flags, and a
+`blog_blogpost` tables, Better Auth sessions, staff flags in archived user rows, and a
 single PostgreSQL client for each transaction. Django's old post list, detail,
 and task-status URLs are retired at the public gateway with `410` for all
 methods; see `docs/legacy-api-retirement.md`. Superusers inspect archived
@@ -80,20 +80,12 @@ archived `cherry` with its original `#FF1E38` color. After deleting the
 disposable post and fixture, the clone again had ten posts, three users, and
 only its two original tags; no new cover file remained.
 
-Before enabling a Celery worker against a restored database and Redis bind
-mount, inspect queued legacy post tasks. The three retired post task names
-remain registered so old Redis messages can be consumed; every invocation
-returns a failed result without creating, changing, or deleting a post. The
-web editor's actions do not enqueue post tasks. Other Django operations still
-need their existing worker until those flows are migrated; comment writes now
-use React Router actions (see `docs/comment-write-cutover.md`).
-
-During a deployment, stop any old Celery workers before exposing the new
-read-only Django endpoints, then replace the worker image. A worker still
-running the previous code could execute a post task already in Redis. Keep
-the Redis bind mount intact and inspect its queued tasks before restarting
-workers; unrelated moderation tasks still need processing. Retired comment
-tasks remain registered but cannot mutate comments.
+The web editor does not enqueue Celery post tasks. The normal Compose profiles
+have no Celery worker or Django endpoint. Before starting any old worker
+against a restored Redis bind mount, inspect its queued legacy post, comment,
+and moderation tasks using `docs/celery-cutover.md`; an old worker could still
+execute a queued task against the restored database. Keep that broker data
+intact until its disposition is reviewed.
 
 Published direct writes hold a PostgreSQL SHARE table lock on active moderation
 rules through commit. Concurrent rule changes therefore finish before or after

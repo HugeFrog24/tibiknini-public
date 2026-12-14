@@ -33,7 +33,8 @@ flushed. The test cleaned its users, posts, rules, and receipts afterward.
 
 Run `node scripts/e2e_post_race_matrix.mjs` only against a disposable
 `restored_site` clone with the test domain, certificate, loopback PostgreSQL
-port, and fixture container configured as in `scripts/e2e_auth_matrix.mjs`.
+port, and fixture container configured through `E2E_DB_PORT`,
+`E2E_FIXTURE_CONTAINER`, and the fixture's isolated-stack marker.
 The script asserts the clone database name before creating fixtures. The full
 HTTPS auth/content matrix and frontend typecheck were also run after the
 changes. With Django removed from the normal Compose profiles, the current
@@ -43,8 +44,8 @@ a separate archival audit.
 Django post list, detail, and task-status URLs are retired at the public
 gateway with 410; see `docs/legacy-api-retirement.md`. Internally, post-write
 methods return 405 without enqueueing Celery tasks. Inspect the persistent
-Redis queue before starting a worker; the inert handlers prevent old post tasks from changing
-content but do not classify unrelated queued tasks.
+Redis queue before starting any old worker. The current stack has no Celery
+handlers to consume or classify archived tasks.
 
 Upstream references: [PostgreSQL table and row locking](https://www.postgresql.org/docs/15/explicit-locking.html),
 [row version system columns](https://www.postgresql.org/docs/15/ddl-system-columns.html),

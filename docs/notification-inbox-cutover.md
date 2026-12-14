@@ -21,8 +21,8 @@ synchronously.
 
 The old Django list, detail, statistics, unread-count, and preference URLs
 are retired at the public gateway with `410` for all methods; see
-`docs/legacy-api-retirement.md`. The retired queued mark-read task returns an
-unsuccessful result without changing data; inspect a persistent Redis queue before restarting workers
+`docs/legacy-api-retirement.md`. The retired queued mark-read task belonged to
+the old worker; inspect a persistent Redis queue before starting any old worker
 after a restore. React Router now creates the active follow and security
 notices; the Node worker delivers their email. See
 `docs/mail-notification-cutover.md`. Superusers inspect notification and
@@ -35,10 +35,9 @@ On the disposable development stack, run
 pagination, filters, read and delete effects, concurrent read and preference
 edits, deactivation during a write, default preference creation, the bell,
 inbox, and preference page.
-Both scripts remove their synthetic records. Run
-`python manage.py test notifications.tests --noinput` in a configured Django
-container for the retired endpoints, task, and admin restrictions. The new
-flow has not yet been rehearsed against a restored production backup.
+Both scripts remove their synthetic records. The SQL-only restored-site
+rehearsal is recorded in `docs/sql-only-restore-rehearsal.md`. The historical
+Django endpoint tests are no longer part of the current release gate.
 
 Upstream guidance: [React Router actions](https://reactrouter.com/start/framework/actions),
 [race conditions](https://reactrouter.com/explanation/race-conditions),

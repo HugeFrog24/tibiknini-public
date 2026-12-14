@@ -46,7 +46,8 @@ and removes only synthetic users in the disposable development database.
 A Chromium clickthrough signed in through the rendered login form, opened
 Online Users, observed the new snapshot and username, and reconnected after
 the presence container restarted. Typecheck, permission tests, and production
-frontend, presence, and Django image builds also passed.
+frontend and presence image builds also passed. The Django image build belonged
+to the earlier staged cutover and is no longer a release gate.
 
 Upstream references: [Better Auth session management](https://better-auth.com/docs/concepts/session-management),
 [ws upgrade and heartbeat guidance](https://github.com/websockets/ws), and

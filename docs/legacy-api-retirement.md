@@ -4,9 +4,9 @@ Both Nginx profiles reserve `/api/better-auth/` for the React Router server
 and return JSON `410 Gone` for `/api` and every other `/api/` path. The retired
 response has `Cache-Control: no-store`; it does not depend on Django or a
 completed web setup. Nginx no longer waits for Django to become healthy.
-The normal Compose profiles no longer start a Django container. The archived
-Python code remains in `backend/` as historical migration code. The archived
-backup replay now uses `scripts/build_2024_replay.py` and the SQL baseline.
+The normal Compose profiles no longer start a Django container. Historical
+Python application code has been removed. Archived backup replay uses
+`scripts/build_2024_replay.py` and the SQL baseline.
 
 | Former Django API purpose | Current public path |
 | --- | --- |
@@ -19,9 +19,8 @@ backup replay now uses `scripts/build_2024_replay.py` and the SQL baseline.
 
 These are purpose mappings, not wire-compatible URL replacements. The old
 endpoints' shapes and permissions differ from the React Router routes. Review
-each client before changing its URL. `scripts/e2e_auth_matrix.mjs` still
-exercises retired Django endpoints and is an archival regression tool; its
-legacy API assertions are no longer a release gate. Use the focused React
+each client before changing its URL. The obsolete gateway auth matrix that
+exercised retired Django endpoints has been removed. Use the focused React
 Router matrices and an Nginx smoke check for current behavior.
 
 The internal Django session bridge and code that creates or reads its shared

@@ -7,7 +7,7 @@ loaders use the same server-side query directly. Archived SQL backups replay
 without a content schema conversion.
 
 The list includes published, visible posts and keeps 10-item pagination. The
-detail route allows authors and current Django staff to read drafts and hidden
+detail route allows authors and current staff to read drafts and hidden
 posts through their Better Auth sessions; an anonymous request gets `401`, and
 another signed-in user gets `403`. Likes, tags, dates, and media paths use the
 stored blog data. Author IDs in these new routes are Django user IDs, matching
@@ -24,9 +24,9 @@ Post creation, editing, and deletion now use React Router actions; see
 `docs/like-cutover.md`. Comment reads now use React Router loaders; see
 `docs/comment-read-cutover.md`. Comment writes now use React Router actions;
 see `docs/comment-write-cutover.md`. Staff report moderation now uses React
-Router; see `docs/staff-moderation-cutover.md`. Django still owns other
-moderation workflows and the setup-status gate. Keep the older read APIs
-available until remaining callers have moved.
+Router; see `docs/staff-moderation-cutover.md`. React Router now owns the
+remaining moderation workflows and setup-status gate; the older read APIs
+were retired.
 
 Upstream guidance: [React Router resource routes](https://reactrouter.com/how-to/resource-routes),
 [server loaders](https://reactrouter.com/start/framework/data-loading), and

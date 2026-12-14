@@ -6,7 +6,7 @@ return `{likes_count, is_liked}` after commit. The post detail button uses that
 server result and pauses further clicks while a request is pending.
 
 The action checks same origin, finished web setup, the live Better Auth user,
-and the user's current Django staff flag. Private draft and hidden posts can
+and the user's current staff flag in the archived user row. Private draft and hidden posts can
 be liked only by their author or current staff. The writer and post rows are
 locked while those decisions are made, so deactivation, moderation, editing,
 and deletion cannot change the premise mid-write. Per-post transaction locks

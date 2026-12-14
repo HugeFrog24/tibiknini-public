@@ -1,14 +1,10 @@
 # Celery and Redis cutover
 
-The normal `dev` and `prod` Compose profiles no longer start Redis, and Celery
-worker and beat services have been removed from Compose. The public Django
-API was retired in `docs/legacy-api-retirement.md`; Django remains in Compose
-for controlled migration and inspection. Its task-producing signals and
-legacy task handlers return without enqueuing, sending, analyzing, or deleting data when
-`BETTER_AUTH_CUTOVER=true`. Legacy task-status routes return `410` instead of
-connecting to a result backend. The old Python packages and task names remain
-in the Django image for controlled inspection of an older deployment; they can
-be removed with Django itself.
+The normal `dev` and `prod` Compose profiles do not start Redis, Celery, or
+Django. The public legacy API returns `410`. Archived Redis queues are retained
+for read-only inspection; the Node mail worker does not consume Celery jobs.
+Do not start a worker from an old checkout against an archived broker until its
+tasks and target database have been reviewed.
 
 | Former Celery work | Current owner |
 | --- | --- |
@@ -18,16 +14,14 @@ be removed with Django itself.
 | Old read-notification and moderation-action cleanup | Retired; records remain until a retention policy is chosen |
 | `celery.backend_cleanup` | Retired with the Redis result backend |
 
-The removed `backend/blog/celery_config.py` and
-`backend/moderation/celery_config.py` schedule dictionaries were never loaded
-by `backend/backend/celery.py`; they were not evidence of live periodic jobs.
-The current development database contains only the built-in
+The former schedule dictionaries were never loaded by Celery; they were not
+evidence of live periodic jobs. The development database at cutover contained only the built-in
 `celery.backend_cleanup` beat entry. The restored September SQL clone contains
 no periodic task rows. SQL backups do **not** contain Redis messages.
 
 ## Read-only broker audit
 
-The Django image includes `audit_celery_redis.py`. It uses Redis `SCAN` and
+The standalone `scripts/audit_celery_redis.py` image uses Redis `SCAN` and
 reports queue lengths, unacknowledged counts, task names, and result-key
 counts. It does not print arguments, email addresses, or message bodies, and
 it does not acknowledge, delete, or execute tasks. A nonzero exit from
@@ -36,10 +30,10 @@ it does not acknowledge, delete, or execute tasks. A nonzero exit from
 For a restored or still running deployment, start **only Redis** if needed:
 
 ```sh
-docker compose --profile prod --profile legacy-redis-prod up -d redis
-docker build --target development -f backend/Dockerfile -t tibiknini-legacy-audit .
-docker run --rm --network YOUR_COMPOSE_PROJECT_app_network --entrypoint python \
-  tibiknini-legacy-audit audit_celery_redis.py \
+docker compose --profile legacy-redis-prod up -d redis
+docker build -f scripts/redis-audit.Dockerfile -t tibiknini-redis-audit .
+docker run --rm --network YOUR_COMPOSE_PROJECT_app_network \
+  tibiknini-redis-audit \
   --url redis://redis:6379/0 --require-empty-broker
 ```
 
@@ -65,9 +59,8 @@ ETA tasks can be reserved by a worker. Preserve the Redis bind mount or old
 named volume after cutover. Never flush the broker or prune volumes to make an
 audit pass. If tasks remain, decide whether to discard each stale action,
 reconcile its effect against PostgreSQL, or requeue it under a supervised
-worker from the old checkout after checking its code and target database. The
-current Django task handlers deliberately return inert results and must not
-be used to drain an archive. Do not replay old email blindly.
+worker from the old checkout after checking its code and target database. Do
+not replay old email blindly.
 
 Changing a Compose profile does not stop containers already running under an
 older Compose file. After the broker and worker states pass the cutover check,

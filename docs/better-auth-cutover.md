@@ -3,14 +3,13 @@
 This document records the earlier staged cutover. The current Compose runtime
 has no Django service or auth bridge; see `docs/django-runtime-retirement.md`.
 
-The React Router server now owns sign-in, sign-out, password change, and
-password reset under `/api/better-auth/`. The public Django API was retired in
-`docs/legacy-api-retirement.md`. Django keeps the archived content, profile,
-and staff tables. Its internal HTTP routes resolve the Better Auth session
-through a secret-protected endpoint. Presence WebSockets validate
-Better Auth directly in the Node service. Django's
-`is_staff` and `is_superuser` fields remain the authorization source, so role
-changes take effect on the next request.
+The React Router server owns sign-in, sign-out, password change, and password
+reset under `/api/better-auth/`. The public Django API was retired in
+`docs/legacy-api-retirement.md`. PostgreSQL retains the archived content,
+profile, and staff tables for data compatibility. Presence WebSockets validate
+Better Auth directly in the Node service. The archived `is_staff` and
+`is_superuser` columns remain the authorization source, so role changes take
+effect on the next request.
 
 ## First setup and persistent files
 
@@ -22,13 +21,12 @@ directory. Keep that directory private, backed up, and outside Git. Make it
 writable by the frontend container before first setup. The production
 PostgreSQL and media named volumes still need a separate bind-mount migration.
 
-For an **existing** installation, copy the running Django container's
-`/usr/src/app/.env` to `./config/backend.env` before replacing that container.
-Preserve the original file and check that the copy contains the wizard's
-database and reCAPTCHA values. Starting without this copy can make completed
-setup appear unfinished. The React Router service must be able to reach the
-database. The production frontend port is internal to Compose; Nginx routes
-auth requests to it and blocks `/internal/` from public access.
+The old live-host cutover procedure copied Django's `/usr/src/app/.env` into
+`./config/backend.env`. There is no active production host or Django container
+to copy from now. For a restored archive, complete the web wizard with a
+reachable database and use the SQL-only replay described below. The production
+frontend port is internal to Compose; Nginx routes auth requests to it and
+blocks `/internal/` from public access.
 
 For a restored 2024 archive, run the SQL-only replay in
 `docs/backup-replay.md` before enabling traffic. The versioned schema includes
@@ -38,8 +36,8 @@ raw SQL deactivation. Normal Compose profiles have no Celery worker.
 The first request after a **fresh** web setup creates Better Auth's initial
 tables. If tables already exist and the pinned Better Auth version requires a
 schema change, requests fail closed until an explicit, reviewed migration is
-run. The isolated `migration/auth-spike/setup.mjs` uses the same pinned version
-and username plugin to rehearse that schema migration on a database clone.
+run. Use the pinned Better Auth CLI and `npm run auth:schema-check` against a
+database clone before applying any future auth schema upgrade.
 
 ## User transition
 
@@ -61,14 +59,13 @@ the Better Auth sessions and credential account.
 The legacy blog and comment task-status routes are now retired at the public
 gateway. New blog and comment writes use React Router actions and return
 committed results directly. Raw Celery IDs issued before the auth
-cutover cannot be polled. Inspect queued jobs before restarting workers on a
-restored Redis bind mount; retired blog and comment write tasks remain
-registered but cannot mutate content.
+cutover cannot be polled. Inspect queued jobs before starting any worker from
+an older checkout against a restored Redis broker and verify its target
+database first.
 
 ## Historical permission matrix
 
-The `node scripts/e2e_auth_matrix.mjs` fixture predates public Django API
-retirement and is no longer a gateway release gate. It ran against the
+The removed gateway auth matrix predates public Django API retirement. It ran against the
 disposable development Compose stack on `127.0.0.1:8080`, with Mailpit on
 `127.0.0.1:8025` and CAPTCHA
 disabled in the web wizard. The fixture accepts `tibiknini_dev` with Django
@@ -112,8 +109,8 @@ or resets a password there, the Django hash is replaced with an unusable value.
 A rollback to old Django login must first force resets or migrate the new
 credentials; otherwise those users cannot sign in. Do not treat a Git revert
 alone as an auth rollback.
-Registration requests now enter through React Router, while Django still
-owns the content identity and deletion rules. Public and protected post reads
+Registration requests enter through React Router, while archived PostgreSQL
+rows retain the content identity and deletion rules. Public and protected post reads
 now use React Router server routes against the replayed blog tables; see
 `docs/content-read-cutover.md`. Post writes also use React Router server
 actions, and Django's former post-write URLs are retired; see

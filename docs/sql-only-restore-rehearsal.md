@@ -36,4 +36,4 @@ production image build and frontend typecheck passed after these changes.
 This was a local HTTP and Mailpit rehearsal. It did not test a real mail
 provider, TLS termination, or a live host. The original archive passwords are
 unknown; login used passwords reset on the isolated clone. The historical
-`backend/` tree remains for later repository cleanup.
+Django source was removed in the following repository cleanup batch.

@@ -19,9 +19,9 @@ settings screens remain linked from `/manage`. `/manage/maintenance` shows
 recent moderation counts, the current Node mail queue, and preserved records
 that the former Django cleanup tasks would have purged.
 
-During `BETTER_AUTH_CUTOVER`, Django admin no longer allows writes to users,
-profiles, tags, or comments. The Django admin URL and development Nginx proxy
-have been removed. `/admin` and `/admin/*` redirect to `/manage`; its screens
+The former `BETTER_AUTH_CUTOVER` phase disabled Django admin writes to users,
+profiles, tags, and comments. The Django admin URL and development Nginx proxy
+have since been removed. `/admin` and `/admin/*` redirect to `/manage`; its screens
 require a live Better Auth superuser. Production Nginx already sent those
 paths to React Router.
 
@@ -45,9 +45,9 @@ replacement, confirmed hard deletion, and self-lockout prevention. The
 September backup clone with three original users and ten posts: CAPTCHA
 recovery, Better Auth import, admin and archive routes, and a tag write. Its
 cleanup restored the original user, post, and CAPTCHA state. Typecheck and the
-production frontend build passed. Django's
-system check and a direct permission probe confirmed that the retired Django
-admin writes are blocked, and `/admin/` now returns 404 from Django directly.
+production frontend build passed. During the earlier staged cutover, Django's
+system check and a direct permission probe confirmed that its admin writes
+were blocked. The Django service and its direct `/admin/` route are now removed.
 
 Upstream guidance: [React Router protected loaders and actions](https://reactrouter.com/start/framework/data-loading),
 [route actions](https://reactrouter.com/start/framework/actions),

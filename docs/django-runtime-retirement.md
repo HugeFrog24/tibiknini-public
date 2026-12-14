@@ -17,6 +17,22 @@ production workflow dispatch. The old SSH deployment job was removed because
 there is no active production host and its remote Compose file expected a
 Django image. Deployment needs a new, reviewed host procedure.
 
+## Source retirement
+
+The tracked `backend/` tree, its Dockerfile, and Python dependency lockfile
+were removed after the SQL-only restored-site rehearsal. The one tool still
+needed for archival operations, the read-only Redis queue inventory, lives at
+`scripts/audit_celery_redis.py` with its own small image and pinned dependency.
+The duplicate `migration/auth-spike/` prototype was removed; the frontend's
+`test:password` covers archived PBKDF2 and new Better Auth hashes. CI no longer
+installs or audits Django dependencies.
+
+PostgreSQL table names such as `users_customuser` and `django_admin_log`, the
+`django_migrations` seed rows, and the config filename `backend.env` remain
+for replay and existing-installation compatibility. They are data formats,
+not a Django runtime dependency. Renaming them needs a separate data and
+configuration migration. Original SQL and media backups are unchanged.
+
 Browser and API matrices now seed and clean up synthetic rows using
 `scripts/e2e_fixture.mjs` in the frontend container. It requires the exact
 disposable development database, a marked `restored_site` clone, or the
@@ -25,10 +41,9 @@ PBKDF2 hash shape as an archived Django row, so first login still exercises
 Better Auth's import path. The retired Django task invocation was removed from
 the post race matrix because there is no worker or Django service to run it.
 
-`backend/` remains as historical migration code. The September 2024 data-only
-backups now use the SQL-only replay in `docs/backup-replay.md`, which builds on
-the versioned current schema snapshot and never runs Django migrations. The
-unmodified archives still cannot load directly into a fresh database.
+The SQL-only replay builds on the versioned schema snapshot and never runs
+Django migrations. The unmodified archives still cannot load directly into a
+fresh database.
 
 ## Verification
 

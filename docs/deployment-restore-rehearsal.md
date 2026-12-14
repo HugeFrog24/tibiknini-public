@@ -1,5 +1,9 @@
 # September restore deployment rehearsal
 
+This is a historical rehearsal from before the SQL-only restore and Django
+source retirement. Use [sql-only-restore-rehearsal.md](sql-only-restore-rehearsal.md)
+and [backup-replay.md](backup-replay.md) for the current procedure.
+
 On 13–14 December 2026, the later `dumps/backup-sql-20240912-1542.sql`
 (`bb9336ed4393738abad7a738ce543bf8a04c5ef6f4adb7e3075da2e7816a413b`)
 was replayed into a **new** PostgreSQL 15.20 instance. The isolated Compose

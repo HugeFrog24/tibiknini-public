@@ -4,8 +4,8 @@ This project is a multi-user blog platform. React Router serves the site and
 server routes, Better Auth handles login, PostgreSQL stores the data, and
 Nginx is the public gateway. The September 2024 backups replay through the
 versioned SQL baseline and `scripts/build_2024_replay.py` without running
-Django migrations. Historical Django code remains under `backend/`; no Django
-web service runs in the normal Compose profiles.
+Django migrations. The historical Django source and image have been removed;
+no Django service runs in the normal Compose profiles.
 
 ## Tech Stack
 ### Containerization
@@ -107,7 +107,9 @@ from the normal `dev` and `prod` profiles. Older Redis data is preserved for a
 supervised queue audit through the opt-in `legacy-redis-dev` or
 `legacy-redis-prod` profile. See
 `docs/celery-cutover.md` before starting any legacy worker or restoring an old
-Redis archive.
+Redis archive. The read-only queue inventory runs from the standalone
+`scripts/redis-audit.Dockerfile` image; it does not need the removed Django
+image.
 
 ## TODO
 - [ ] Test the project in different configurations and environments to improve stability.

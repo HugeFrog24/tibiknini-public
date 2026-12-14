@@ -26,13 +26,10 @@ for its link. `email_follows` is independent of `inapp_follows`; the worker
 also checks the latest preference before delivery. See
 `docs/mail-notification-cutover.md`.
 
-When `BETTER_AUTH_CUTOVER` is enabled, Django's former follow write methods
-return 405 internally and its Follow admin is read-only. Legacy profile and
-follow reads are retired at the public gateway; see
-`docs/legacy-api-retirement.md`. The Django follow email signal is silent and
-the old `create_follow_notification` and `new_follower` creation tasks are inert, so
-old messages in persistent Redis cannot create duplicate alerts. Inspect that
-queue before starting workers after restoring an older database.
+Legacy profile and follow reads are retired at the public gateway; see
+`docs/legacy-api-retirement.md`. The normal stack has no Django signal or
+Celery worker. Inspect old messages in persistent Redis before starting any
+worker from an older checkout against a restored database.
 
 On the disposable development stack, run
 `node scripts/e2e_profile_follow_matrix.mjs` and
@@ -40,14 +37,10 @@ On the disposable development stack, run
 profiles, same-origin and session checks, self-follow, mutual and repeated
 follows, concurrent requests, notification preferences and inbox links, mail
 through the local sink, browser tabs, bio edits, reloads, and `/users/me`.
-Run `python manage.py test users.tests.test_views notifications.tests --noinput`
-in a configured Django container for the retired write and queued-task paths.
 The September 2024 data-only SQL dump contains `users_follow` rows and the
 `users.follow` content type, but no notification table data. This batch adds
-no schema migration. The cutover has not yet been rehearsed against a
-restored production backup; that still needs an isolated clone with current
-schema migrations and the Better Auth identity mapping run in the correct
-order.
+no schema migration. The later SQL-only restored-site rehearsal is recorded
+in `docs/sql-only-restore-rehearsal.md`.
 
 Upstream guidance: [React Router server actions](https://reactrouter.com/start/framework/actions),
 [independent loader authorization](https://reactrouter.com/start/framework/data-loading),

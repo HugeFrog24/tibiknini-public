@@ -5,14 +5,13 @@ React Router account resource routes own registration, current-profile reads,
 profile name, bio, image, and account deletion requests. Login loads the
 current profile from `/account/me`, and protected route loaders use the same
 PostgreSQL-backed reader instead of the Django user API. The browser does not
-write those fields
-through the Django API when `BETTER_AUTH_CUTOVER=true`.
+write those fields through the retired Django API.
 
-The Django user row remains the content and permission identity. New
+The archived `users_customuser` row remains the content and permission identity. New
 registrations create the Django row, profile, Better Auth user, credential,
 and `auth_legacy_user_map` in one PostgreSQL transaction. A replayed Django
 user is imported into Better Auth at first login or password reset request.
-Staff and active status come from Django. After a successful password change
+Staff and active status come from that row. After a successful password change
 or reset, the old Django password hash is replaced with an unusable value.
 
 Account deletion enters through `/account/me` with a same-origin JSON request
@@ -44,7 +43,7 @@ Verification: frontend typecheck, production build, permission tests, a
 disposable database integration test covering cascade and nulling behavior,
 password failure, two sessions, image cleanup, and a concurrent upload; a
 browser login/settings/deletion clickthrough; and the Django retired-endpoint
-test. The integration test also passed with the Django container stopped. A
+test. The integration test also passed during the earlier cutover with the Django container stopped. A
 disposable account on the previously restored September archive clone was
 created and deleted; its archived three users and ten posts were unchanged.
 That clone's original CAPTCHA setting was restored after the test. The clean

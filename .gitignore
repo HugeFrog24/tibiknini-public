@@ -1,5 +1,4 @@
-# Ignore Django collected static files
-# These are generated during deployment and should not be version controlled
+# Keep local legacy collected static files out of Git after source retirement.
 /backend/staticfiles/
 dumps/
 secrets/

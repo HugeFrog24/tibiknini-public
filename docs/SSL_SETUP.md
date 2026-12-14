@@ -11,12 +11,12 @@ a temporary Nginx HTTPS template and certificate. That template is not the
 production configuration. Before hosting the site, choose the TLS topology,
 configure the production listener and certificate mounts, and verify HTTPS
 requests through the actual proxy chain. Nginx currently overwrites
-`X-Forwarded-Proto` with its own `$scheme`; both Django's secure-request check
-and the frontend account origin check rely on that verified value. An outer
-proxy that sends HTTP to this Nginx would make them see HTTP even when the
-browser used HTTPS.
+`X-Forwarded-Proto` with its own `$scheme`; the frontend account origin check
+relies on that verified value. An outer proxy that sends HTTP to this Nginx
+would make the app see HTTP even when the browser used HTTPS.
 
-The site domain must match `DOMAIN_NAME`. After configuring TLS, repeat
-`scripts/e2e_auth_matrix.mjs` against a disposable stack with that domain,
-including CSRF writes, secure cookies, WebSockets, and reset links. Then review
-HSTS and HTTP-to-HTTPS redirects for the chosen topology.
+The site domain must match `DOMAIN_NAME`. After configuring TLS, repeat the
+SQL-only restore browser rehearsal and focused auth, content, and permission
+checks against a disposable stack with that domain, including CSRF writes,
+secure cookies, WebSockets, and reset links. Then review HSTS and
+HTTP-to-HTTPS redirects for the chosen topology.
