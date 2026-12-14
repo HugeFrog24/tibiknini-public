@@ -14,7 +14,8 @@ for Mailpit, and `18103` for PostgreSQL. Pass `--web-port`, `--app-port`,
 `--mail-port`, and `--db-port` to change them. The runner uses the setup
 resource routes to configure an empty database, a disposable admin, a site
 without external CAPTCHA, and local Mailpit SMTP. It does not exercise the
-wizard's visual clickthrough; that is a separate OOBE regression.
+wizard's visual clickthrough; the separate production image browser regression
+is recorded in [oobe-production-browser-audit.md](oobe-production-browser-audit.md).
 
 The full command checks:
 
