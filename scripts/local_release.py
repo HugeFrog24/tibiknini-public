@@ -37,6 +37,7 @@ PROBES = [
     "e2e_post_race_matrix.mjs",
     "e2e_like_race_matrix.mjs",
     "e2e_auth_rate_limit.mjs",
+    "e2e_reflow_320.mjs",
 ]
 
 
@@ -222,6 +223,14 @@ def main():
         verify_container(args.project, "presence-dev", data_dir, "/config", "config")
         verify_container(args.project, "mail-worker-dev", data_dir, "/config", "config")
         verify_container(args.project, "mailpit-dev", data_dir, "/data", "mailpit")
+        reflow_env = env | {
+            "E2E_BASE_URL": base, "E2E_REFLOW_PROJECT": args.project,
+            "E2E_REFLOW_DATA_DIR": str(data_dir),
+            "E2E_FIXTURE_CONTAINER": f"{args.project}-frontend-dev-1",
+        }
+        if not wait_ready(base)["database_configured"]:
+            command("Fresh setup 320px reflow", ["node", str(ROOT / "scripts" / "e2e_reflow_320.mjs"), "--setup"],
+                    env=reflow_env, log_dir=logs)
         print("[release] Complete web setup through setup routes", flush=True)
         setup(base)
         command("Better Auth schema check", ["docker", "exec", f"{args.project}-frontend-dev-1",
@@ -236,6 +245,7 @@ def main():
             "E2E_RELEASE_DATA_DIR": str(data_dir),
             "E2E_RATE_LIMIT_PROJECT": args.project, "E2E_RATE_LIMIT_DATA_DIR": str(data_dir),
             "E2E_RATE_LIMIT_MODE": "dev",
+            "E2E_REFLOW_PROJECT": args.project, "E2E_REFLOW_DATA_DIR": str(data_dir),
         }
         for probe in (args.probe or PROBES):
             # Each suite starts with its own login allowance on this disposable IP.

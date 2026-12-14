@@ -203,6 +203,7 @@ const BlogPostForm: React.FC<BlogPostFormProps> = ({ previousPath, initialPost }
                 <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1,
                     justifyContent: { xs: 'flex-start', sm: 'flex-end' } }}>
                     <FormControlLabel
+                        sx={{ ml: 0 }}
                         control={
                             <Checkbox
                                 checked={isDraft}

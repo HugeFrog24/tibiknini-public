@@ -241,7 +241,8 @@ export default function ProfileSettings() {
         </Typography>
         <Divider />
         
-        <Box sx={{ display: 'flex', alignItems: 'flex-start', mt: 3, gap: 4 }}>
+        <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' },
+          alignItems: { xs: 'center', sm: 'flex-start' }, mt: 3, gap: { xs: 2, sm: 4 } }}>
           <ProfileImage
             imageSrc={user.image}
             username={user.username}
@@ -251,7 +252,7 @@ export default function ProfileSettings() {
             onImageChange={handleProfileImageChange}
           />
           
-          <Box sx={{ flex: 1 }}>
+          <Box sx={{ flex: 1, minWidth: 0, width: { xs: '100%', sm: 'auto' } }}>
             <Typography variant="h6" gutterBottom>
               Welcome{user.first_name || user.last_name ? `, ${user.first_name} ${user.last_name}`.trim() : `, ${user.username}`}!
             </Typography>

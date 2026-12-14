@@ -22,3 +22,5 @@ Windows Narrator was running during the browser pass. Its visual reading focus m
 The production frontend build and containerized `npm run typecheck` passed. The forced 500 was created by temporarily renaming the blog-post table in the disposable database; the original table name was restored and verified immediately after the zoom check. Both Compose projects were stopped without deleting bind data.
 
 NVDA was not included in the completed pass: its portable build stopped at a first-run usage-data privacy prompt. Narrator was the real screen reader used here. The first-run wizard was inspected at its initial database step; the earlier [responsive and keyboard pass](responsive-keyboard-audit.md) covered the full wizard clickthrough.
+
+A later [320 CSS pixel reflow audit](reflow-320-audit.md) checked the narrower viewport that the 400% pass did not reach.

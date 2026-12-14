@@ -7,6 +7,7 @@ import {
   Box,
   Button,
   Container,
+  LinearProgress,
   Paper,
   Step,
   StepLabel,
@@ -279,8 +280,15 @@ export default function RegistrationWizard({ recaptchaSiteKey }: RegistrationWiz
 
   return (
     <Container component="main" maxWidth="sm">
-      <Paper elevation={3} sx={{ p: 4, mt: 4 }}>
-        <Stepper activeStep={activeStep} sx={{ mb: 4 }}>
+      <Paper elevation={3} sx={{ p: { xs: 2, sm: 4 }, mt: 4 }}>
+        <Box sx={{ display: 'none', mb: 3, '@media (max-width: 650px)': { display: 'block' } }}>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+            Step {activeStep + 1} of {steps.length}
+          </Typography>
+          <LinearProgress variant="determinate" value={((activeStep + 1) / steps.length) * 100}
+            aria-label="Registration progress" />
+        </Box>
+        <Stepper activeStep={activeStep} sx={{ mb: 4, '@media (max-width: 650px)': { display: 'none' } }}>
           {steps.map((step, index) => {
             const stepProps: { completed?: boolean } = {};
             const labelProps: { optional?: React.ReactNode } = {};

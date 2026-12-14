@@ -475,7 +475,15 @@ export default function SetupWizard() {
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
                     Finish setup to open the rest of the site.
                 </Typography>
-                <Stepper alternativeLabel activeStep={currentStep} connector={<ColorlibConnector />}>
+                <Box sx={{ display: 'none', '@media (max-width: 420px)': { display: 'block' } }}>
+                    <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                        Step {currentStep + 1} of {steps.length}
+                    </Typography>
+                    <LinearProgress variant="determinate" value={((currentStep + 1) / steps.length) * 100}
+                        aria-label="Setup progress" />
+                </Box>
+                <Stepper alternativeLabel activeStep={currentStep} connector={<ColorlibConnector />}
+                    sx={{ '@media (max-width: 420px)': { display: 'none' } }}>
                     {steps.map((step) => (
                         <Step key={step.id} completed={step.isComplete(setupStatus)}>
                             <StepLabel StepIconComponent={ColorlibStepIcon}>{step.title}</StepLabel>

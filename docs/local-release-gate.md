@@ -11,8 +11,9 @@ bind root. It never removes the bind directories or their data.
 
 The default loopback ports are `18100` for Nginx, `18101` for Vite, `18102`
 for Mailpit, and `18103` for PostgreSQL. Pass `--web-port`, `--app-port`,
-`--mail-port`, and `--db-port` to change them. The runner uses the setup
-resource routes to configure an empty database, a disposable admin, a site
+`--mail-port`, and `--db-port` to change them. The runner checks the first setup
+page at a 320 CSS pixel viewport, then uses setup resource routes to configure
+an empty database, a disposable admin, a site
 without external CAPTCHA, and local Mailpit SMTP. It does not exercise the
 wizard's visual clickthrough; the separate production image browser regression
 is recorded in [oobe-production-browser-audit.md](oobe-production-browser-audit.md).
@@ -27,10 +28,10 @@ The full command checks:
    those four built images. Advisory checks need internet access but no paid
    service or live site.
 4. The pinned Better Auth schema check after setup.
-5. Seventeen existing comment, report, moderation, notification,
-   profile/follow, editor/media, admin, post/like race, and auth limiter
-   probes. Each probe receives a fresh login allowance in the disposable
-   database. The auth limiter probe also checks its PostgreSQL count across a
+5. Eighteen comment, report, moderation, notification,
+   profile/follow, editor/media, admin, post/like race, auth limiter, and
+   320 CSS pixel reflow probes. Each probe receives a fresh login allowance in
+   the disposable database. The auth limiter probe also checks its PostgreSQL count across a
    dev frontend restart and atomic concurrent requests.
 
 Logs are in `ABSOLUTE_LOCAL_PATH/logs`. The stack stops at the end, including
@@ -62,3 +63,11 @@ short login window, so this gate checks its stored count across that restart.
 Vite's [dependency optimization guidance](https://vite.dev/guide/dep-pre-bundling.html)
 explains why scanning lazy route imports at startup avoids outdated dependency
 requests during browser hydration.
+
+## 320px follow-up on 15 December 2026
+
+The new setup and configured-route reflow probes passed on a new marked bind
+root with `--probes-only --probe e2e_reflow_320.mjs`. The selected run also
+passed the Better Auth schema check and stopped its stack while preserving the
+bind data. This was a targeted check, not a repeat of all release gates. See
+[reflow-320-audit.md](reflow-320-audit.md) for the manual sweep and fixes.
