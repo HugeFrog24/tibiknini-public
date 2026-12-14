@@ -322,6 +322,9 @@ try {
     method: "POST", body: { title: `CSRF probe ${tag}`, content: "Body", is_draft: true },
   });
   status("authenticated write without CSRF", noCsrf, 403);
+  status("retired Django post create", await request(jars.author, "/api/blog/posts/", {
+    method: "POST", body: { title: `Retired ${tag}`, content: "Body", is_draft: true }, csrf: true,
+  }), 405);
   const site = await request(jars.superuser, "/api/core/site-info/");
   status("site info", site, 200);
   const description = site.json.site_description;
@@ -332,11 +335,14 @@ try {
   }
   status("reader post PATCH", await request(jars.reader, `/api/blog/posts/id/${postId}/`, {
     method: "PATCH", body: { title: "Denied" }, csrf: true,
-  }), 403);
+  }), 405);
   status("author post PATCH", await request(jars.author, `/api/blog/posts/id/${postId}/`, {
     method: "PATCH", body: { title: `E2E permission post ${tag}` }, csrf: true,
-  }), 202);
-  console.log("PASS: CSRF and write permission matrix");
+  }), 405);
+  status("retired Django post delete", await request(jars.author, `/api/blog/posts/id/${postId}/`, {
+    method: "DELETE", csrf: true,
+  }), 405);
+  console.log("PASS: CSRF and retired Django post writes");
 
   const types = await request(jars.reader, "/api/moderation/reports/content_types/");
   status("report content types", types, 200);

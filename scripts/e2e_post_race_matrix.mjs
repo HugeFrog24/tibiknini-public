@@ -129,55 +129,23 @@ try {
   const retried = await request(jar, '/content/posts', 'POST', retryBody, retryKey);
   assert.equal(retried.status, 201, retried.text);
   console.log('PASS: failed publish rolls back its receipt and same-key retry succeeds');
-  const legacy = await request(jar, '/content/posts', 'POST', {
-    title: `Legacy before ${tag}`, content: 'Draft body', is_draft: true,
-  });
-  const legacyId = legacy.json.result.post_id;
+  const retiredId = await post(jar, `Retired task survivor ${tag}`);
   const owner = await pool.query('SELECT id FROM users_customuser WHERE username = $1', [users.author.username]);
-  const legacyCreate = execFileSync('docker', ['exec', '-i', django, 'python', 'manage.py', 'shell', '-c',
-    "import json,sys; from blog.tasks import process_blog_post_creation; d=json.load(sys.stdin); t=process_blog_post_creation; p=d['post_data']; k=d['key']; print('RACE_RESULT='+json.dumps([t.run(d['author_id'],p),t.run(d['author_id'],p,k),t.run(d['author_id'],p,k),t.run(d['author_id'],dict(p,title='Changed'),k)]))"], {
-    input: JSON.stringify({ author_id: Number(owner.rows[0].id), key: randomUUID(),
-      post_data: { title: `Legacy replay ${tag}`, content: 'Draft body', is_draft: true } }),
+  const before = await pool.query('SELECT xmin::text AS version FROM blog_blogpost WHERE id = $1', [retiredId]);
+  const retiredTasks = execFileSync('docker', ['exec', '-i', django, 'python', 'manage.py', 'shell', '-c',
+    "import json,sys; from blog.tasks import process_blog_post_creation as c,process_blog_post_update as u,process_blog_post_deletion as x; d=json.load(sys.stdin); print('RACE_RESULT='+json.dumps([c.run(d['author_id'],d['post_data']),c.run(d['author_id'],d['post_data'],d['key']),u.run(d['id'],d['author_id'],{'title':'Forbidden update'},d['version']),x.run(d['id'],d['author_id'],d['version'])]))"], {
+    input: JSON.stringify({ id: retiredId, author_id: Number(owner.rows[0].id),
+      version: before.rows[0].version, key: randomUUID(),
+      post_data: { title: `Forbidden create ${tag}`, content: 'Draft body', is_draft: true } }),
     encoding: 'utf8', timeout: 30000,
   });
-  const createLine = legacyCreate.split(/\r?\n/).find((line) => line.startsWith('RACE_RESULT='));
-  const createResults = JSON.parse(createLine.slice(12));
-  assert.deepEqual(createResults.map((item) => item.success), [false, true, true, false]);
-  assert.equal(createResults[1].post_id, createResults[2].post_id);
+  const taskLine = retiredTasks.split(/\r?\n/).find((line) => line.startsWith('RACE_RESULT='));
+  assert.deepEqual(JSON.parse(taskLine.slice(12)).map((item) => item.success), [false, false, false, false]);
+  assert.equal((await pool.query('SELECT title FROM blog_blogpost WHERE id = $1', [retiredId])).rows[0].title,
+    `Retired task survivor ${tag}`);
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM blog_blogpost WHERE title = $1',
-    [`Legacy replay ${tag}`])).rows[0].n, 1);
-  console.log('PASS: old queued create fails closed; keyed legacy task replays once');
-  const before = await pool.query('SELECT xmin::text AS version FROM blog_blogpost WHERE id = $1', [legacyId]);
-  await request(jar, `/content/posts/${legacyId}`, 'PATCH', { title: `Direct after ${tag}` });
-  const legacyTask = execFileSync('docker', ['exec', '-i', django, 'python', 'manage.py', 'shell', '-c',
-    "import json,sys; from blog.tasks import process_blog_post_update; d=json.load(sys.stdin); print('RACE_RESULT='+json.dumps(process_blog_post_update.run(d['id'],d['author_id'],d['post_data'],d['version'])))"], {
-    input: JSON.stringify({ id: legacyId, author_id: Number(owner.rows[0].id),
-      version: before.rows[0].version, post_data: { title: `Legacy before ${tag}` } }), encoding: 'utf8', timeout: 30000,
-  });
-  const finalPost = await request(jar, `/content/posts/${legacyId}`);
-  const taskLine = legacyTask.split(/\r?\n/).find((line) => line.startsWith('RACE_RESULT='));
-  assert.equal(JSON.parse(taskLine.slice(12)).success, false);
-  assert.equal(finalPost.json?.title, `Direct after ${tag}`);
-  console.log('PASS: queued legacy edit rejects a newer direct edit');
-
-  const delayedDelete = execFileSync('docker', ['exec', '-i', django, 'python', 'manage.py', 'shell', '-c',
-    "import json,sys; from blog.tasks import process_blog_post_deletion; d=json.load(sys.stdin); print('RACE_RESULT='+json.dumps(process_blog_post_deletion.run(d['id'],d['author_id'],d['version'])))"], {
-    input: JSON.stringify({ id: legacyId, author_id: Number(owner.rows[0].id), version: before.rows[0].version }),
-    encoding: 'utf8', timeout: 30000,
-  });
-  const deleteLine = delayedDelete.split(/\r?\n/).find((line) => line.startsWith('RACE_RESULT='));
-  assert.equal(JSON.parse(deleteLine.slice(12)).success, false);
-  assert.equal((await request(jar, `/content/posts/${legacyId}`)).status, 200);
-  console.log('PASS: queued legacy delete rejects a newer direct edit');
-
-  const oldTask = execFileSync('docker', ['exec', '-i', django, 'python', 'manage.py', 'shell', '-c',
-    "import json,sys; from blog.tasks import process_blog_post_update,process_blog_post_deletion; d=json.load(sys.stdin); print('RACE_RESULT='+json.dumps([process_blog_post_update.run(d['id'],d['author_id'],{'title':'Old queue'}),process_blog_post_deletion.run(d['id'],d['author_id'])]))"], {
-    input: JSON.stringify({ id: legacyId, author_id: Number(owner.rows[0].id) }),
-    encoding: 'utf8', timeout: 30000,
-  });
-  const oldLine = oldTask.split(/\r?\n/).find((line) => line.startsWith('RACE_RESULT='));
-  assert.deepEqual(JSON.parse(oldLine.slice(12)).map((item) => item.success), [false, false]);
-  console.log('PASS: pre-cutover queued edit and delete fail closed');
+    [`Forbidden create ${tag}`])).rows[0].n, 0);
+  console.log('PASS: queued legacy post tasks cannot create, edit, or delete');
 
   const deleteId = await post(jar, `Delete race ${tag}`);
   const lock = await pool.connect();

@@ -26,11 +26,10 @@ flushed. The test cleaned its users, posts, rules, and receipts afterward.
   requests until release. The observed final state had no post and no partial
   edit. Staff demotion committed while a write waited on the user row; the
   write returned 403 and left the post unchanged.
-- Legacy Django update and delete tasks capture PostgreSQL `xmin` when queued
-  and compare it under row lock when executed. A delayed task rejected a newer
-  direct edit. Pre-cutover tasks without a version fail closed. Legacy create
-  tasks use the same receipt table and reject old messages without a key;
-  keyed redelivery produced one post.
+- The first cutover guarded delayed Django update and delete tasks with
+  PostgreSQL `xmin` and deduplicated keyed legacy creates. The subsequent
+  endpoint retirement made all three post task handlers inert; both old and
+  newer queued messages now return a failed result without mutating content.
 
 Run `node scripts/e2e_post_race_matrix.mjs` only against a disposable
 `restored_site` clone with the test domain, certificate, loopback PostgreSQL
@@ -39,10 +38,10 @@ The script asserts the clone database name before creating fixtures. The full
 HTTPS auth/content matrix and frontend typecheck were also run after the
 changes.
 
-The legacy Django API still accepts post writes for older clients. It has a
-separate asynchronous moderation path and should be retired as the remaining
-read/comment flows move to server routes. Inspect the persistent Redis queue
-before starting a worker; the new guards prevent old post tasks from changing
+Django post list and detail URLs now accept only GET, HEAD, and OPTIONS.
+Post-write methods return 405 without enqueueing Celery tasks, while historical
+task receipts remain readable. Inspect the persistent Redis queue before
+starting a worker; the inert handlers prevent old post tasks from changing
 content but do not classify unrelated queued tasks.
 
 Upstream references: [PostgreSQL table and row locking](https://www.postgresql.org/docs/15/explicit-locking.html),

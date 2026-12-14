@@ -3,11 +3,14 @@
 The web editor now writes posts through React Router resource actions at
 `/content/posts` and `/content/posts/:postId`. The actions use the replayed
 `blog_blogpost` tables, Better Auth sessions, live Django staff flags, and a
-single PostgreSQL client for each transaction. The old Django post write and
-Celery task-status endpoints remain available for other clients, but the web
-editor no longer calls them. No content schema migration is required for the
-archived SQL backup; the Better Auth initializer adds a small post-create
-receipt table after restore.
+single PostgreSQL client for each transaction. Django's old post list and
+detail URLs remain readable, but `POST`, `PUT`, `PATCH`, and `DELETE` there
+return 405. Existing Celery task-status URLs remain readable for previously
+issued receipts. The Django admin keeps post list and detail pages for
+inspection, while post add, change, delete, and bulk actions are disabled.
+No content schema migration is required for the archived SQL
+backup; the Better Auth initializer adds a small post-create receipt table
+after restore.
 
 `POST`, `PUT`/`PATCH`, and `DELETE` return `{status: "completed", result: ...}`
 only after the transaction commits. The editor navigates from that result; it
@@ -27,17 +30,21 @@ reusing a key for different content returns 409. The receipt and post commit
 together. The endpoint checks same-origin requests, validates title, content, draft
 state, and accent color on the server, and checks current author/staff rights
 inside the transaction. It rejects image, tag, author, and hidden fields; the
-current editor does not submit these fields. The Django endpoints still handle
-older clients that use their asynchronous contracts.
+current editor does not submit these fields. Clients must use the React Router
+actions for post writes.
 
 Before enabling a Celery worker against a restored database and Redis bind
-mount, inspect queued legacy post tasks. Pre-cutover post create, update, and
-delete tasks now fail closed: old create tasks lack an idempotency key and old
-update/delete tasks lack the post row version. Newly queued legacy creates use
-the same receipt table, while queued updates and deletes check the row version
-again under lock before applying changes. The web editor's actions do not
-enqueue post tasks; comments and other Django operations still need their
-existing worker until those flows are migrated.
+mount, inspect queued legacy post tasks. The three retired post task names
+remain registered so old Redis messages can be consumed; every invocation
+returns a failed result without creating, changing, or deleting a post. The
+web editor's actions do not enqueue post tasks. Comments and other Django
+operations still need their existing worker until those flows are migrated.
+
+During a deployment, stop any old Celery workers before exposing the new
+read-only Django endpoints, then replace the worker image. A worker still
+running the previous code could execute a post task already in Redis. Keep
+the Redis bind mount intact and inspect its queued tasks before restarting
+workers; unrelated comment and moderation tasks still need processing.
 
 Published direct writes hold a PostgreSQL SHARE table lock on active moderation
 rules through commit. Concurrent rule changes therefore finish before or after
@@ -60,6 +67,9 @@ backup that contains them.
 
 Upstream guidance: [React Router actions](https://reactrouter.com/start/framework/actions),
 [resource routes](https://reactrouter.com/how-to/resource-routes),
+[DRF read-only generic views](https://www.django-rest-framework.org/api-guide/generic-views/),
+[DRF method-not-allowed responses](https://www.django-rest-framework.org/api-guide/exceptions/#methodnotallowed),
+[Celery task name registration](https://docs.celeryq.dev/en/stable/userguide/tasks.html#names),
 [node-postgres transactions](https://node-postgres.com/features/transactions),
 the [Node.js VM timeout](https://nodejs.org/api/vm.html), and
 [Better Auth server session API](https://better-auth.com/docs/concepts/api).

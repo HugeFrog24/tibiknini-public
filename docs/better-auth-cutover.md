@@ -116,9 +116,11 @@ alone as an auth rollback.
 Registration requests now enter through React Router, while Django still
 owns the content identity and deletion rules. Public and protected post reads
 now use React Router server routes against the replayed blog tables; see
-`docs/content-read-cutover.md`. The remaining unification work is moving post
-writes, other content routes, and administration out of Django, then retiring
-the bridge.
+`docs/content-read-cutover.md`. Post writes also use React Router server
+actions, and Django's former post-write URLs are read-only; see
+`docs/content-write-cutover.md`. The remaining unification work is moving
+comments, likes, other content routes, and administration out of Django, then
+retiring the bridge.
 
 Current upstream references: [React Router integration](https://better-auth.com/docs/integrations/react-router),
 [username plugin](https://better-auth.com/docs/plugins/username),

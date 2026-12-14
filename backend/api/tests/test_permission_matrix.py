@@ -4,7 +4,7 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
 from django.conf import settings
-from django.test import TestCase
+from django.test import Client, TestCase
 from rest_framework.test import APIClient
 
 from blog.models import BlogPost, Comment
@@ -137,13 +137,12 @@ class PermissionMatrixTests(TestCase):
                     response = self.client_for(user).get(f"/api/blog/posts/id/{post.id}/")
                     self.assertEqual(response.status_code, expected[role])
 
-    def test_post_write_matrix(self):
-        with patch("blog.views.process_blog_post_update.delay") as update_task, patch(
-            "blog.views.process_blog_post_deletion.delay"
-        ) as delete_task, patch("blog.views.process_blog_post_creation.delay") as create_task:
-            update_task.return_value.id = "update-task"
-            delete_task.return_value.id = "delete-task"
-            create_task.return_value.id = "create-task"
+    def test_retired_post_write_matrix(self):
+        original_count = BlogPost.objects.count()
+        original_title = self.post.title
+        with patch("blog.tasks.process_blog_post_update.delay") as update_task, patch(
+            "blog.tasks.process_blog_post_deletion.delay"
+        ) as delete_task, patch("blog.tasks.process_blog_post_creation.delay") as create_task:
             for method, path, body in (
                 ("post", "/api/blog/posts/", {"title": "New", "content": "Body", "is_draft": True}),
                 ("put", f"/api/blog/posts/id/{self.post.id}/", {"title": "Edited", "content": "Body", "is_draft": False}),
@@ -155,16 +154,36 @@ class PermissionMatrixTests(TestCase):
                     ("author", self.author), ("staff", self.staff),
                     ("superuser", self.superuser),
                 ):
-                    expected = 401 if user is None else (
-                        403 if role == "reader" and method != "post" else 202
-                    )
                     with self.subTest(method=method, role=role):
                         client = self.client_for(user)
                         response = getattr(client, method)(path, body, format="json") if body is not None else client.delete(path)
-                        self.assertEqual(response.status_code, expected)
-            self.assertEqual(update_task.call_count, 6)
-            self.assertEqual(delete_task.call_count, 3)
-            self.assertEqual(create_task.call_count, 4)
+                        self.assertEqual(response.status_code, 405)
+                        self.assertEqual(response["Allow"], "GET, HEAD, OPTIONS")
+            update_task.assert_not_called()
+            delete_task.assert_not_called()
+            create_task.assert_not_called()
+        self.assertEqual(BlogPost.objects.count(), original_count)
+        self.post.refresh_from_db()
+        self.assertEqual(self.post.title, original_title)
+
+    def test_blog_post_admin_is_read_only(self):
+        client = Client()
+        client.force_login(self.superuser)
+        base = "/admin/blog/blogpost/"
+        self.assertEqual(client.get(base).status_code, 200)
+        detail = client.get(f"{base}{self.post.id}/change/")
+        self.assertEqual(detail.status_code, 200)
+        self.assertNotContains(detail, 'name="_save"')
+        self.assertEqual(client.post(f"{base}add/", {
+            "title": "Admin bypass", "content": "Body", "author": self.author.id,
+        }).status_code, 403)
+        self.assertEqual(client.post(f"{base}{self.post.id}/change/", {
+            "title": "Admin bypass", "content": "Body", "author": self.author.id,
+        }).status_code, 403)
+        self.assertEqual(client.post(f"{base}{self.post.id}/delete/", {"post": "yes"}).status_code, 403)
+        self.post.refresh_from_db()
+        self.assertEqual(self.post.title, "Published")
+        self.assertFalse(BlogPost.objects.filter(title="Admin bypass").exists())
 
     def test_draft_and_hidden_interaction_matrix(self):
         for post in (self.draft, self.hidden):
@@ -332,12 +351,9 @@ class PermissionMatrixTests(TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.data["result"]["post_id"], post_id)
 
-    def test_blog_mutations_return_scoped_task_receipts(self):
+    def test_comment_mutations_return_scoped_task_receipts(self):
         comment_path = f"/api/blog/posts/id/{self.post.id}/comments/"
         cases = (
-            ("blog.views.process_blog_post_creation.delay", "post", "/api/blog/posts/", {"title": "New", "content": "Body", "is_draft": True}, "post-create", None),
-            ("blog.views.process_blog_post_update.delay", "put", f"/api/blog/posts/id/{self.post.id}/", {"title": "Edited", "content": "Body", "is_draft": False}, "post-update", self.post.id),
-            ("blog.views.process_blog_post_deletion.delay", "delete", f"/api/blog/posts/id/{self.post.id}/", None, "post-delete", self.post.id),
             ("blog.views.process_comment_creation.delay", "post", comment_path, {"content": "New"}, "comment", self.post.id),
             ("blog.views.process_comment_update.delay", "put", f"{comment_path}{self.comment.id}/", {"content": "Edited"}, "comment", self.post.id),
             ("blog.views.process_comment_deletion.delay", "delete", f"{comment_path}{self.comment.id}/", None, "comment", self.post.id),

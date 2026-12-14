@@ -5,7 +5,18 @@ from .models import BlogPost, Comment, Like, Tag
 
 @admin.register(BlogPost)
 class BlogPostAdmin(admin.ModelAdmin):
-    pass
+    # Keep archived posts inspectable without another publication path.
+    actions = None
+    list_display = ("id", "title", "author", "is_draft", "hidden", "pub_date")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(Like)

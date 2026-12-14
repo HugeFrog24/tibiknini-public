@@ -22,7 +22,7 @@ urlpatterns = [
     ),
     path(
         "posts/id/<int:pk>/",
-        views.BlogPostRetrieveUpdateDestroy.as_view(),
+        views.BlogPostDetail.as_view(),
         name="blogpost-retrieve-update-destroy",
     ),
     path(

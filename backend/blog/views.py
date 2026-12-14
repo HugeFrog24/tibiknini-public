@@ -1,9 +1,7 @@
 from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404
-from django.db.models.expressions import RawSQL
-from uuid import UUID, uuid4
 from rest_framework import generics, mixins, status, viewsets
-from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
+from rest_framework.permissions import AllowAny, IsAuthenticated, IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
 from celery.result import AsyncResult
 
@@ -14,9 +12,6 @@ from .pagination import CustomPageNumberPagination
 from .serializers import BlogPostSerializer, CommentSerializer, LikeSerializer
 from .task_receipts import issue_task_receipt, resolve_task_receipt
 from .tasks import (
-    process_blog_post_creation,
-    process_blog_post_update,
-    process_blog_post_deletion,
     process_comment_creation,
     process_comment_update,
     process_comment_deletion
@@ -151,131 +146,26 @@ class BlogPostDeleteTaskStatusView(generics.GenericAPIView):
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
-class BlogPostList(generics.ListCreateAPIView):
+class BlogPostList(generics.ListAPIView):
+    """Legacy public listing remains readable; post writes use /content/posts."""
+
     serializer_class = BlogPostSerializer
     pagination_class = CustomPageNumberPagination
-    permission_classes = [IsAuthenticatedOrReadOnly]
+    permission_classes = [AllowAny]
 
     def get_queryset(self):
         return BlogPost.objects.filter(hidden=False, is_draft=False).order_by(
             "-pub_date"
         )
 
-    def create(self, request, *args, **kwargs):
-        """
-        Create a blog post asynchronously using Celery.
-        """
-        serializer = self.get_serializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        
-        # Prepare data for async processing
-        post_data = {
-            'title': serializer.validated_data.get('title', ''),
-            'content': serializer.validated_data.get('content', ''),
-            'is_draft': serializer.validated_data.get('is_draft', True),
-            'accent_color': serializer.validated_data.get('accent_color', '#FFFFFF'),
-        }
-        
-        # Handle tags if provided
-        if 'tags' in serializer.validated_data:
-            post_data['tags'] = [tag.id for tag in serializer.validated_data['tags']]
-        
-        # Handle image if provided
-        if 'image' in serializer.validated_data:
-            post_data['image'] = serializer.validated_data['image']
-        
-        # A supplied key keeps HTTP retries and Celery redelivery on one post.
-        raw_key = request.headers.get('Idempotency-Key')
-        try:
-            key = str(UUID(raw_key)) if raw_key else str(uuid4())
-        except (ValueError, AttributeError):
-            return Response({'idempotency_key': 'Supply a UUID idempotency key'}, status=status.HTTP_400_BAD_REQUEST)
 
-        task = process_blog_post_creation.delay(request.user.id, post_data, key)
-        
-        return Response({
-            'task_id': issue_task_receipt(task.id, request.user.id, "post-create"),
-            'status': 'processing',
-            'message': 'Blog post creation queued for processing'
-        }, status=status.HTTP_202_ACCEPTED)
+class BlogPostDetail(generics.RetrieveAPIView):
+    """Preserve legacy detail reads while refusing old post write methods."""
 
-
-class BlogPostRetrieveUpdateDestroy(generics.RetrieveUpdateDestroyAPIView):
-    # Capture the row version in the same read as the post. A delayed Celery
-    # task must not replace a newer direct write or delete that followed it.
-    queryset = BlogPost.objects.annotate(_row_version=RawSQL('"blog_blogpost".xmin::text', []))
+    queryset = BlogPost.objects.all()
     serializer_class = BlogPostSerializer
     lookup_field = "pk"
-    permission_classes = [IsAuthenticatedOrReadOnly, IsVisibleOrAuthorOrStaff]
-
-    def update(self, request, *args, **kwargs):
-        """
-        Update a blog post asynchronously using Celery.
-        """
-        partial = kwargs.pop('partial', False)
-        instance = self.get_object()
-        serializer = self.get_serializer(instance, data=request.data, partial=partial)
-        serializer.is_valid(raise_exception=True)
-        
-        # Check permissions
-        if instance.author != request.user and not request.user.is_staff:
-            return Response({
-                'error': 'Permission denied'
-            }, status=status.HTTP_403_FORBIDDEN)
-        
-        # Prepare data for async processing
-        post_data = {}
-        if 'title' in serializer.validated_data:
-            post_data['title'] = serializer.validated_data['title']
-        if 'content' in serializer.validated_data:
-            post_data['content'] = serializer.validated_data['content']
-        if 'is_draft' in serializer.validated_data:
-            post_data['is_draft'] = serializer.validated_data['is_draft']
-        if 'accent_color' in serializer.validated_data:
-            post_data['accent_color'] = serializer.validated_data['accent_color']
-        if 'image' in serializer.validated_data:
-            post_data['image'] = serializer.validated_data['image']
-        
-        # Handle tags if provided
-        if 'tags' in serializer.validated_data:
-            post_data['tags'] = [tag.id for tag in serializer.validated_data['tags']]
-        
-        # Queue the async task
-        task = process_blog_post_update.delay(instance.id, request.user.id, post_data, instance._row_version)
-        
-        return Response({
-            'task_id': issue_task_receipt(task.id, request.user.id, "post-update", instance.id),
-            'status': 'processing',
-            'message': 'Blog post update queued for processing'
-        }, status=status.HTTP_202_ACCEPTED)
-
-    def partial_update(self, request, *args, **kwargs):
-        """
-        Partially update a blog post asynchronously using Celery.
-        """
-        kwargs['partial'] = True
-        return self.update(request, *args, **kwargs)
-
-    def destroy(self, request, *args, **kwargs):
-        """
-        Delete a blog post asynchronously using Celery.
-        """
-        instance = self.get_object()
-        
-        # Check permissions
-        if instance.author != request.user and not request.user.is_staff:
-            return Response({
-                'error': 'Permission denied'
-            }, status=status.HTTP_403_FORBIDDEN)
-        
-        # Queue the async task
-        task = process_blog_post_deletion.delay(instance.id, request.user.id, instance._row_version)
-        
-        return Response({
-            'task_id': issue_task_receipt(task.id, request.user.id, "post-delete", instance.id),
-            'status': 'processing',
-            'message': 'Blog post deletion queued for processing'
-        }, status=status.HTTP_202_ACCEPTED)
+    permission_classes = [IsVisibleOrAuthorOrStaff]
 
 
 class BlogPostLikeView(

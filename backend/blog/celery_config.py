@@ -5,7 +5,8 @@ Celery configuration for blog app tasks.
 from celery import Celery
 from django.conf import settings
 
-# Blog-specific task routing
+# Keep retired post task routes so a restored worker can consume old messages
+# with the inert handlers registered in blog.tasks.
 BLOG_TASK_ROUTES = {
     'blog.tasks.process_blog_post_creation': {'queue': 'blog_posts'},
     'blog.tasks.process_blog_post_update': {'queue': 'blog_posts'},
@@ -16,9 +17,6 @@ BLOG_TASK_ROUTES = {
 
 # Rate limiting for blog tasks
 BLOG_TASK_ANNOTATIONS = {
-    'blog.tasks.process_blog_post_creation': {'rate_limit': '10/m'},
-    'blog.tasks.process_blog_post_update': {'rate_limit': '20/m'},
-    'blog.tasks.process_blog_post_deletion': {'rate_limit': '15/m'},
     'blog.tasks.process_content_analysis': {'rate_limit': '5/m'},
     'blog.tasks.send_post_notifications': {'rate_limit': '30/m'},
 }
