@@ -4,6 +4,7 @@ import {
   Alert, Box, Button, Checkbox, Divider, FormControlLabel, MenuItem,
   TextField, Typography,
 } from "@mui/material";
+import PolicySettings from "./PolicySettings";
 
 type SiteInfo = { site_name: string; site_description: string };
 type EmailInfo = {
@@ -125,11 +126,13 @@ export default function SiteSettings() {
         helperText={email.configured ? "Leave blank to keep the current password when the username is unchanged." : ""}
         onChange={(event) => setEmail({ ...email, password: event.target.value })} />
       <TextField label="From email" value={email.from_email} fullWidth
+        helperText="Contact notices also go to this address. Use an inbox that staff can read."
         onChange={(event) => setEmail({ ...email, from_email: event.target.value })} />
       <FormControlLabel control={<Checkbox checked={email.use_tls}
         onChange={(event) => setEmail({ ...email, use_tls: event.target.checked })} />} label="Use TLS" />
       <Button variant="contained" disabled={busy || !email.host || !email.port || !email.from_email}
         onClick={() => save("Email delivery", "/site/email", email)}>Test and save email delivery</Button>
     </Box>
+    <PolicySettings />
   </Box>;
 }

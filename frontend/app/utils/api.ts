@@ -31,8 +31,6 @@ const PUBLIC_ENDPOINTS = [
     '/setup/status/',
     '/blog/posts/',
     '/users/me/',
-    '/privacy_policy/',
-    '/terms_of_service/',
 ] as const;
 
 const TOAST_MESSAGES = {

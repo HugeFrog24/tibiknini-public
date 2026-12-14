@@ -1,15 +1,19 @@
-import { useLoaderData } from 'react-router';
+import { data, useLoaderData } from 'react-router';
 import { Container, Typography, Paper, Box } from "@mui/material";
 import ReactMarkdown from 'react-markdown';
 import React from 'react';
-import { fetchPrivacyPolicy } from "../utils/server-fetch";
+import { readPolicy } from "../content/site-communication.server";
 import rehypeSlug from 'rehype-slug';
 import rehypeAutolinkHeadings from 'rehype-autolink-headings';
 import { Link as MuiLink } from '@mui/material';
 
 export async function loader() {
-  const data = await fetchPrivacyPolicy();
-  return data;
+  return data(await readPolicy("privacy"), { headers: { "cache-control": "no-store" } });
+}
+
+export function headers({ parentHeaders }: { parentHeaders: Headers }) {
+  parentHeaders.set("Cache-Control", "no-store");
+  return parentHeaders;
 }
 
 export default function PrivacyPolicy() {

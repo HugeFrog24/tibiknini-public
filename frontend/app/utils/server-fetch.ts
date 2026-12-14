@@ -1,29 +1,5 @@
-import { getApiUrl } from "../env.server";
 import { getCurrentUserProfile } from "../auth/current-profile.server";
 import { getPostById, listPublishedPosts } from "../content/posts.server";
-
-async function fetchFromApi(path: string, options: RequestInit = {}) {
-  const apiUrl = getApiUrl();
-  const response = await fetch(`${apiUrl}/api${path}`, {
-    ...options,
-    credentials: 'include', // This ensures cookies are sent
-  });
-  
-  if (!response.ok) {
-    if (response.status === 404) {
-      throw new Response("Not found", { status: 404 });
-    }
-    if (response.status === 401) {
-      throw new Response("Unauthorized", { status: 401 });
-    }
-    if (response.status === 403) {
-      throw new Response("Forbidden", { status: 403 });
-    }
-    throw new Response("Error loading data", { status: 500 });
-  }
-  
-  return response.json();
-}
 
 export async function fetchAuthenticatedUser(request: Request) {
   // Anonymous page views should not call the protected profile API.
@@ -39,12 +15,4 @@ export async function fetchPublicBlogPosts(page?: number, request?: Request) {
 
 export async function fetchPublicBlogPost(postId: string, request?: Request) {
   return getPostById(postId, request);
-}
-
-export async function fetchPrivacyPolicy() {
-  return fetchFromApi('/privacy_policy/');
-}
-
-export async function fetchTermsOfService() {
-  return fetchFromApi('/terms_of_service/');
 }

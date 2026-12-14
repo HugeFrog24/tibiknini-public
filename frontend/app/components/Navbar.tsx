@@ -88,6 +88,7 @@ const NavigationBar: React.FC<NavigationBarProps> = ({ toggleDarkMode, siteTitle
     { path: "/blog", icon: <BookIcon />, label: "Blog" },
     { path: "/contact", icon: <EmailIcon />, label: "Contact" },
     ...(user?.is_staff ? [{ path: "/reports", icon: <ReportIcon />, label: "Reports" }] : []),
+    ...(user?.is_superuser ? [{ path: "/contact/inbox", icon: <EmailIcon />, label: "Contact inbox" }] : []),
   ];
 
   const renderNavLinks = () => (
@@ -162,14 +163,18 @@ const NavigationBar: React.FC<NavigationBarProps> = ({ toggleDarkMode, siteTitle
               <ListItemText>Profile</ListItemText>
             </MenuItem>
             {user.is_staff && (
-              <>
-                <MenuItem onClick={() => { handleClose(); navigate("/reports"); }}>
-                  <ListItemIcon>
-                    <ReportIcon fontSize="small" />
-                  </ListItemIcon>
-                  <ListItemText>Reports</ListItemText>
-                </MenuItem>
-              </>
+              <MenuItem onClick={() => { handleClose(); navigate("/reports"); }}>
+                <ListItemIcon>
+                  <ReportIcon fontSize="small" />
+                </ListItemIcon>
+                <ListItemText>Reports</ListItemText>
+              </MenuItem>
+            )}
+            {user.is_superuser && (
+              <MenuItem onClick={() => { handleClose(); navigate("/contact/inbox"); }}>
+                <ListItemIcon><EmailIcon fontSize="small" /></ListItemIcon>
+                <ListItemText>Contact inbox</ListItemText>
+              </MenuItem>
             )}
             <MenuItem onClick={() => { handleClose(); navigate("/settings"); }}>
               <ListItemIcon>

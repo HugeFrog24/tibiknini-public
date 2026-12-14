@@ -127,8 +127,10 @@ are also on React Router; see `docs/staff-moderation-cutover.md`. The
 notification inbox and preferences have moved too; see
 `docs/notification-inbox-cutover.md`. Public profiles and follows have moved
 too; see `docs/profile-follow-cutover.md`. Remaining unification work includes
-other notification producers, account deletion and Django session bridges, policy and
-contact routes, media and presence, and administration before retiring Django.
+other notification producers, account deletion and Django session bridges,
+media and presence, and administration before retiring Django. Public policy
+pages, the policy editor, contact form, and contact inbox have moved to React
+Router; see `docs/policy-contact-cutover.md`.
 First-run setup and site settings have a React Router implementation; see
 `docs/setup-site-cutover.md` for its rehearsal and remaining release gates.
 
