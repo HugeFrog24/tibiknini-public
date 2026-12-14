@@ -46,7 +46,7 @@ async function getState() {
       password: config.POSTGRES_PASSWORD,
       connectionTimeoutMillis: 3000,
     });
-    pool.on("error", (error) => console.error("Presence database pool error:", error));
+    pool.on("error", (error) => console.error("Presence database pool error:", error.message));
     try {
       // Compose runs one presence process. Clear rows left by a crashed process
       // before accepting a new connection; the browser snapshot comes from live sockets.

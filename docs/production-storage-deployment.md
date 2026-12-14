@@ -7,6 +7,12 @@ reads media and TLS files through read-only mounts. Static assets are built into
 image, and the mail queue is in PostgreSQL. No production service declares a
 Docker named or anonymous volume.
 
+The production PostgreSQL service builds `postgres/Dockerfile` from the
+PostgreSQL 15 Alpine 3.25 official image. It replaces the bundled `gosu`
+helper with Alpine `su-exec` and ships a flattened image without the retired
+Go binary. The database major version and bind mount path remain the same.
+Rebuild and recheck this image when updating PostgreSQL or Alpine.
+
 There is no active production host. This procedure is for a future Linux host
 or an existing installation with named volumes. It does not move data on its
 own. Keep the data root outside the Git checkout and on storage backed up by

@@ -117,6 +117,8 @@ Set `DOMAIN_NAME` to the actual site host when deploying outside the original
 Place the host's certificate and key in `PROD_DATA_DIR/tls` before starting
 Nginx; see [SSL_SETUP.md](docs/SSL_SETUP.md). Production Nginx listens on
 HTTPS and redirects HTTP to `DOMAIN_NAME`.
+The latest local dependency, image, and restart checks are recorded in
+[offline-release-audit.md](docs/offline-release-audit.md).
 
 Celery workers and beat have been removed from Compose, and Redis is excluded
 from the normal `dev` and `prod` profiles. Older Redis data is preserved for a

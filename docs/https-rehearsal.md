@@ -22,8 +22,11 @@ was replayed into the fresh PostgreSQL 15 database in one transaction.
 | Configuration | `nginx -t`, production/dev Compose config checks, and bind-mount checks passed. |
 
 The first attempt to stop only the disposable frontend for a 502/HSTS check
-was rejected by automatic approval review; the service was not stopped, and
-that negative test remains unverified. A live certificate, certificate
+was rejected by automatic approval review; the service was not stopped then.
+A later gateway-only container used the production Nginx template and a
+loopback address for the absent frontend. `/blog` returned 502 with HSTS and
+the static error page's header, blog link, and footer. HTTP still returned 308
+and the retired API returned 410. A live certificate, certificate
 renewal, DNS, firewall, and external mail delivery are host-specific checks
 for deployment. The isolated project was stopped without removing its bind
 data. The archived replay and test credentials stay in the task workspace,

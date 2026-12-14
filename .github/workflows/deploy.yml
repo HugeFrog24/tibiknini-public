@@ -84,7 +84,9 @@ jobs:
         run: |
           docker build -f frontend/Dockerfile ./frontend
           docker build -f nginx/Dockerfile .
+          docker build -f postgres/Dockerfile .
           docker build -f scripts/redis-audit.Dockerfile .
+          docker build -f scripts/redis-archive.Dockerfile .
 
   publish:
     if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/prod' && github.event.repository.name == 'tibiknini-public' }}

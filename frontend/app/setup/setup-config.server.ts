@@ -39,7 +39,7 @@ export function poolForStatus(config: DbConfig) {
     database: config.POSTGRES_DB, user: config.POSTGRES_USER,
     password: config.POSTGRES_PASSWORD, max: 3, connectionTimeoutMillis: 3000,
   });
-  statusPool.on("error", (error) => console.error("Setup status pool error:", error));
+  statusPool.on("error", (error) => console.error("Setup status pool error:", error.message));
   if (old) void old.end().catch((error) => console.error("Old setup pool close failed:", error));
   return statusPool;
 }

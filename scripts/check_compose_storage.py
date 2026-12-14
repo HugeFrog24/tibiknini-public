@@ -55,6 +55,8 @@ def main() -> None:
     })
     assert prod["services"]["postgres"]["depends_on"]["prod-storage-check"]["condition"] == "service_completed_successfully"
     assert prod["services"]["postgres"]["depends_on"]["prod-db-check"]["condition"] == "service_completed_successfully"
+    assert prod["services"]["postgres"]["build"]["dockerfile"] == "postgres/Dockerfile"
+    assert prod["services"]["nginx"]["build"]["dockerfile"] == "nginx/Dockerfile"
 
     legacy = compose("legacy-redis-prod")
     check_mounts(legacy, {
@@ -62,6 +64,7 @@ def main() -> None:
         "prod-storage-check": {"/storage": ("", True)},
     })
     assert legacy["services"]["redis"]["depends_on"]["prod-storage-check"]["condition"] == "service_completed_successfully"
+    assert legacy["services"]["redis"]["build"]["dockerfile"] == "scripts/redis-archive.Dockerfile"
     assert "prod-db-check" not in legacy["services"]
 
     dev = compose("dev")

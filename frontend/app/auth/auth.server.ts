@@ -51,6 +51,9 @@ function createAuth() {
     user: config.POSTGRES_USER || process.env.POSTGRES_USER,
     password: config.POSTGRES_PASSWORD || process.env.POSTGRES_PASSWORD,
   });
+  // Idle clients emit here when PostgreSQL restarts. pg removes those clients;
+  // keep the web process alive so subsequent requests can reconnect.
+  pool.on("error", (error) => console.error("Authentication database pool error:", error.message));
   const domain = process.env.DOMAIN_NAME || "localhost";
   const loopback = domain === "localhost" || domain === "127.0.0.1";
   const allowedHosts = [domain, "localhost", "localhost:*", "127.0.0.1", "127.0.0.1:*", "frontend:3000"];

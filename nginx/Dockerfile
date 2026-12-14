@@ -1,11 +1,13 @@
-FROM nginx:stable-alpine
+FROM alpine:3.25.0
 ARG ENVIRONMENT=prod
 
-# Install envsubst
-RUN apk upgrade --no-cache && apk add --no-cache gettext
+# Alpine 3.25 ships the same stable Nginx release as the former official
+# nginx:stable-alpine base, with newer patched system packages.
+RUN apk upgrade --no-cache && apk add --no-cache nginx gettext \
+    && rm -f /etc/nginx/http.d/default.conf
 
 # Copy nginx config template
-COPY nginx/nginx.conf.${ENVIRONMENT} /etc/nginx/conf.d/default.conf.template
+COPY nginx/nginx.conf.${ENVIRONMENT} /etc/nginx/http.d/default.conf.template
 
 # Copy static files
 COPY frontend/public/ /var/www/html/

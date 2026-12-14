@@ -59,7 +59,7 @@ services:
       watch:
         - action: sync+restart
           path: ./nginx/nginx.conf.dev
-          target: /etc/nginx/conf.d/default.conf.template
+          target: /etc/nginx/http.d/default.conf.template
         - action: sync+restart
           path: ./nginx/gateway-error.html
           target: /var/www/html/_gateway-error.html
@@ -72,6 +72,7 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
     profiles: ["prod"]
+    restart: always
     expose:
       - "3000"
     volumes:
@@ -299,7 +300,11 @@ services:
           path: ./frontend/package-lock.json
 
   redis:
-    image: ${LEGACY_REDIS_IMAGE:-redis:7-alpine}
+    build:
+      context: .
+      dockerfile: scripts/redis-archive.Dockerfile
+      args:
+        REDIS_BASE: ${LEGACY_REDIS_IMAGE:-redis:7-alpine}
     profiles: ["legacy-redis-prod"]
     volumes:
       - type: bind
@@ -315,7 +320,9 @@ services:
       - app_network
 
   postgres:
-    image: postgres:15-alpine
+    build:
+      context: .
+      dockerfile: postgres/Dockerfile
     profiles: ["prod"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
@@ -375,7 +382,11 @@ services:
         test "$$PROD_DB_PASSWORD" != postgres
 
   redis-dev:
-    image: ${LEGACY_REDIS_IMAGE:-redis:7-alpine}
+    build:
+      context: .
+      dockerfile: scripts/redis-archive.Dockerfile
+      args:
+        REDIS_BASE: ${LEGACY_REDIS_IMAGE:-redis:7-alpine}
     profiles: ["legacy-redis-dev"]
     command: redis-server --appendonly yes
     volumes:

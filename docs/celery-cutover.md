@@ -36,7 +36,7 @@ new bind directory would produce a false pass. Audit the copied queue before
 starting any worker. Start **only Redis** if needed:
 
 ```sh
-docker compose --profile legacy-redis-prod up -d redis
+docker compose --profile legacy-redis-prod up -d --build redis
 docker build -f scripts/redis-audit.Dockerfile -t tibiknini-redis-audit .
 docker run --rm --network YOUR_COMPOSE_PROJECT_app_network \
   tibiknini-redis-audit \
@@ -48,8 +48,10 @@ container's `/data` bind mount with `docker inspect` before trusting an empty
 report. Use a Redis
 version able to read the archive's RDB/AOF format; an older Redis image may
 exit before the audit can run. Set `LEGACY_REDIS_IMAGE=redis:8-alpine` for an
-archive that needs Redis 8, then revert to the image expected by that store's
-owner after inspection. The normal profiles do not start Redis.
+archive that needs Redis 8, then rebuild the opt-in Redis service. The
+`scripts/redis-archive.Dockerfile` applies current Alpine package updates to
+the selected base image. Revert to the version expected by that store's owner
+after inspection. The normal profiles do not start Redis.
 
 For the bind-mounted development broker, use `legacy-redis-dev` and
 `redis-dev` with `redis://redis-dev:6379/0`. Run the audit image on the dev
