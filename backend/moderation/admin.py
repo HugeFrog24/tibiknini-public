@@ -82,6 +82,10 @@ class ModerationActionInline(admin.TabularInline):
 
 @admin.register(ContentReport)
 class ContentReportAdmin(admin.ModelAdmin):
+    def has_add_permission(self, request):
+        # Report submission now happens through the React Router action.
+        return False
+
     list_display = (
         "id",
         "reporter",

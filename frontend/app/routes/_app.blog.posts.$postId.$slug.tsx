@@ -1,15 +1,11 @@
 import * as React from "react";
-import { LoaderFunctionArgs, MetaFunction, redirect, ActionFunctionArgs } from "react-router";
+import { LoaderFunctionArgs, MetaFunction, redirect } from "react-router";
 import { useLoaderData } from "react-router";
 import slugify from "slugify";
 import BlogPostDetail from "../components/BlogPostDetail";
-import {
-  fetchPublicBlogPost,
-  fetchReportReasons,
-  reportComment,
-  reportPost
-} from "../utils/server-fetch";
+import { fetchPublicBlogPost } from "../utils/server-fetch";
 import { listPostComments } from "../content/comments.server";
+import { listReportReasons } from "../content/reports.server";
 import type { LoaderData } from "../routes/_app";
 
 export async function loader({ params, request }: LoaderFunctionArgs) {
@@ -24,10 +20,7 @@ export async function loader({ params, request }: LoaderFunctionArgs) {
     const [post, commentsData, reportReasonsData] = await Promise.all([
       fetchPublicBlogPost(postId, request),
       listPostComments(postId, request),
-      fetchReportReasons().catch(error => {
-        console.error('Error fetching report reasons:', error);
-        return { results: [] }; // Return empty results on error
-      })
+      listReportReasons(request)
     ]);
     
     // Generate the expected slug from the post title using slugify
@@ -48,81 +41,17 @@ export async function loader({ params, request }: LoaderFunctionArgs) {
     console.log('🔍 DEBUG: Loader fetched data:');
     console.log('🔍 DEBUG: Post:', post.title);
     console.log('🔍 DEBUG: Comments count:', commentsData.results?.length || 0);
-    console.log('🔍 DEBUG: Report reasons count:', reportReasonsData.results?.length || 0);
+    console.log('🔍 DEBUG: Report reasons count:', reportReasonsData.length);
 
     return {
       post,
       comments: commentsData.results || [],
-      reportReasons: reportReasonsData.results || []
+      reportReasons: reportReasonsData
     };
   } catch (error) {
     if (error instanceof Response) throw error;
     console.error("Error loading blog post:", error);
     throw new Response("Error loading blog post", { status: 500 });
-  }
-}
-
-export async function action({ request, params }: ActionFunctionArgs) {
-  const { postId } = params;
-  
-  if (!postId) {
-    throw new Response("Post ID is required", { status: 400 });
-  }
-
-  try {
-    const formData = await request.formData();
-    const actionType = formData.get('_action') as string;
-    
-    console.log('🔍 DEBUG: Action function called with:', actionType);
-    console.log('🔍 DEBUG: Post ID:', postId);
-    
-    switch (actionType) {
-      case 'reportComment': {
-        const commentId = formData.get('commentId') as string;
-        const reason = formData.get('reason') as string;
-        const description = formData.get('description') as string;
-        
-        if (!commentId || !reason) {
-          return { error: 'Comment ID and reason are required' };
-        }
-
-        console.log('🔍 DEBUG: Reporting comment:', commentId, 'Reason:', reason);
-        
-        const report = await reportComment(commentId, reason, description || '', request);
-        
-        console.log('🔍 DEBUG: Comment reported successfully:', report);
-        return { success: true, report };
-      }
-      
-      case 'reportPost': {
-        const reason = formData.get('reason') as string;
-        const description = formData.get('description') as string;
-        
-        if (!reason) {
-          return { error: 'Reason is required' };
-        }
-
-        console.log('🔍 DEBUG: Reporting post:', postId, 'Reason:', reason);
-        
-        const report = await reportPost(postId, reason, description || '', request);
-        
-        console.log('🔍 DEBUG: Post reported successfully:', report);
-        return { success: true, report };
-      }
-      
-      default:
-        console.log('🔍 DEBUG: Unknown action type:', actionType);
-        return { error: 'Unknown action type' };
-    }
-  } catch (error) {
-    console.error('🔍 DEBUG: Action error:', error);
-    
-    if (error instanceof Response) {
-      throw error;
-    }
-    
-    // Handle server-fetch errors (which are Response objects)
-    return { error: 'An error occurred while processing your request' };
   }
 }
 

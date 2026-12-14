@@ -249,6 +249,21 @@ class PermissionMatrixTests(TestCase):
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual({item["id"] for item in response.data["results"]}, expected_ids)
         self.assertEqual(self.client_for().get("/api/moderation/reports/").status_code, 401)
+        for user, expected in ((None, 401), (self.reader, 405), (self.staff, 405)):
+            with self.subTest(action="retired report creation", user=user):
+                response = self.client_for(user).post(
+                    "/api/moderation/reports/",
+                    {"content_type": ContentType.objects.get_for_model(BlogPost).id,
+                     "object_id": self.post.id, "reason_id": self.reason.id},
+                    format="json",
+                )
+                self.assertEqual(response.status_code, expected)
+        admin_client = Client()
+        admin_client.force_login(self.superuser)
+        self.assertEqual(admin_client.post("/admin/moderation/contentreport/add/", {
+            "content_type": ContentType.objects.get_for_model(BlogPost).id,
+            "object_id": self.post.id, "reason": self.reason.id,
+        }).status_code, 403)
 
         with patch("moderation.tasks.process_moderation_review.delay") as task:
             task.return_value.id = "review-task"

@@ -11,6 +11,8 @@ export default [
   route("content/posts/:postId/comments", "routes/content.posts.$postId.comments.ts"),
   route("content/posts/:postId/comments/:commentId", "routes/content.posts.$postId.comments.$commentId.ts"),
   route("content/posts/:postId/like", "routes/content.posts.$postId.like.ts"),
+  route("content/report-reasons", "routes/content.report-reasons.ts"),
+  route("content/reports", "routes/content.reports.ts"),
   layout("routes/_app.tsx", [
     index("routes/_app._index.tsx"),
     ...prefix("blog", [index("routes/_app.blog._index.tsx")]),

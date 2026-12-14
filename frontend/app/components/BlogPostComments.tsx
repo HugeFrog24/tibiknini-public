@@ -19,7 +19,8 @@ import {
   InputLabel,
   Tooltip,
   CircularProgress,
-  LinearProgress
+  LinearProgress,
+  Alert
 } from '@mui/material';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -28,6 +29,7 @@ import UserContext from "../contexts/UserContext";
 import type { UserContextType } from "../contexts/UserContext";
 import { toast } from "react-toastify";
 import { TOAST_MESSAGES } from "../constants/toastMessages";
+import { useReportSubmission } from "../hooks/useReportSubmission";
 
 interface Author {
   id: number;
@@ -65,7 +67,6 @@ type MutationData = {
 type PendingMutation = { kind: 'create' | 'update' | 'delete'; commentId?: number };
 
 export default function BlogPostComments({ postId, comments = [], reportReasons = [] }: BlogPostCommentsProps) {
-  const fetcher = useFetcher();
   const mutationFetcher = useFetcher<MutationData>();
   const { user, isAuthenticated } = React.useContext<UserContextType>(UserContext);
   const [editingCommentId, setEditingCommentId] = React.useState<number | null>(null);
@@ -84,6 +85,12 @@ export default function BlogPostComments({ postId, comments = [], reportReasons 
   const [selectedReason, setSelectedReason] = React.useState('');
   const [reportDescription, setReportDescription] = React.useState('');
   const [reportingCommentId, setReportingCommentId] = React.useState<number | null>(null);
+  const report = useReportSubmission(() => {
+    setReportDialogOpen(false);
+    setReportingCommentId(null);
+    setSelectedReason('');
+    setReportDescription('');
+  });
 
   const handleSubmitComment = () => {
     const content = newComment.trim();
@@ -151,23 +158,18 @@ export default function BlogPostComments({ postId, comments = [], reportReasons 
   };
 
   const handleCloseReportDialog = () => {
+    if (report.pending) return;
     setReportDialogOpen(false);
     setReportingCommentId(null);
     setSelectedReason('');
     setReportDescription('');
+    report.clearError();
   };
 
   const handleSubmitReport = () => {
     if (!selectedReason || !reportingCommentId) return;
 
-    const formData = new FormData();
-    formData.append('_action', 'reportComment');
-    formData.append('commentId', reportingCommentId.toString());
-    formData.append('reason', selectedReason);
-    formData.append('description', reportDescription.trim());
-
-    fetcher.submit(formData, { method: 'post' });
-    handleCloseReportDialog();
+    report.submit('comment', reportingCommentId, Number(selectedReason), reportDescription);
   };
 
   return (
@@ -299,6 +301,7 @@ export default function BlogPostComments({ postId, comments = [], reportReasons 
                         <span>
                           <IconButton
                             size="small"
+                            aria-label="Report comment"
                             disabled={user?.id === comment.author?.id}
                             onClick={user?.id === comment.author?.id ? undefined : () => handleOpenReportDialog(comment.id)}
                             sx={user?.id === comment.author?.id ? {
@@ -322,6 +325,7 @@ export default function BlogPostComments({ postId, comments = [], reportReasons 
       <Dialog open={reportDialogOpen} onClose={handleCloseReportDialog}>
         <DialogTitle>Report Comment</DialogTitle>
         <DialogContent>
+          {report.error && <Alert severity="error" sx={{ mt: 1 }}>{report.error}</Alert>}
           <FormControl fullWidth sx={{ mt: 2 }}>
             <InputLabel>Reason</InputLabel>
             <Select
@@ -346,15 +350,15 @@ export default function BlogPostComments({ postId, comments = [], reportReasons 
             sx={{ mt: 2 }}
           />
           <Box sx={{ mt: 2, display: 'flex', justifyContent: 'flex-end' }}>
-            <Button onClick={handleCloseReportDialog} sx={{ mr: 1 }}>
+            <Button onClick={handleCloseReportDialog} sx={{ mr: 1 }} disabled={report.pending}>
               Cancel
             </Button>
             <Button
               variant="contained"
               onClick={handleSubmitReport}
-              disabled={!selectedReason}
+              disabled={!selectedReason || report.pending}
             >
-              Submit Report
+              {report.pending ? 'Submitting...' : 'Submit Report'}
             </Button>
           </Box>
         </DialogContent>

@@ -1,7 +1,7 @@
 import * as React from "react";
 import type { ReactNode, SyntheticEvent } from "react";
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate, useParams, useLocation, Link, useFetcher, useActionData } from "react-router";
+import { useNavigate, useParams, useLocation, Link } from "react-router";
 import {
     Edit as EditIcon,
     Save as SaveIcon,
@@ -31,7 +31,8 @@ import {
     MenuItem,
     FormControl,
     InputLabel,
-    Tooltip
+    Tooltip,
+    Alert
 } from '@mui/material';
 
 import { MESSAGES } from "../constants/Constants";
@@ -40,6 +41,7 @@ import ProfileImage from "./ProfileImage";
 import api from '../utils/api';
 import { updateAccount } from '../utils/account-client';
 import type { User, Follow } from '../types/user';
+import { useReportSubmission } from '../hooks/useReportSubmission';
 
 interface TabPanelProps {
     children?: ReactNode;
@@ -91,8 +93,6 @@ const ProfileDetail: React.FC<ProfileDetailProps> = ({ initialUser, authenticate
     const { username } = useParams();
     const navigate = useNavigate();
     const location = useLocation();
-    const fetcher = useFetcher();
-    const actionData = useActionData() as { success?: boolean; error?: string; report?: any } | undefined;
     const [loading] = useState<boolean>(false);
 
     const [activeTab, setActiveTab] = useState<number>(0);
@@ -112,6 +112,11 @@ const ProfileDetail: React.FC<ProfileDetailProps> = ({ initialUser, authenticate
     const [reportDialogOpen, setReportDialogOpen] = useState(false);
     const [selectedReason, setSelectedReason] = useState('');
     const [reportDescription, setReportDescription] = useState('');
+    const report = useReportSubmission(() => {
+        setReportDialogOpen(false);
+        setSelectedReason('');
+        setReportDescription('');
+    });
 
     // Reset state when username changes
     useEffect(() => {
@@ -199,33 +204,17 @@ const ProfileDetail: React.FC<ProfileDetailProps> = ({ initialUser, authenticate
     };
 
     const handleCloseReportDialog = () => {
+        if (report.pending) return;
         setReportDialogOpen(false);
         setSelectedReason('');
         setReportDescription('');
+        report.clearError();
     };
 
     const handleSubmitReport = () => {
         if (!selectedReason) return;
-
-        const formData = new FormData();
-        formData.append('_action', 'reportUser');
-        formData.append('reason', selectedReason);
-        formData.append('description', reportDescription.trim());
-
-        fetcher.submit(formData, { method: 'post' });
-        handleCloseReportDialog();
+        report.submit('user', initialUser.id, Number(selectedReason), reportDescription);
     };
-
-    // Handle action responses
-    useEffect(() => {
-        if (actionData?.error) {
-            console.error('🔍 DEBUG: Action error:', actionData.error);
-            // You can add toast notification here
-        } else if (actionData?.success && actionData?.report) {
-            console.log('🔍 DEBUG: User reported successfully:', actionData);
-            // You can add success toast notification here
-        }
-    }, [actionData]);
 
     useEffect(() => {
         fetchAuthenticatedData();
@@ -477,6 +466,7 @@ const ProfileDetail: React.FC<ProfileDetailProps> = ({ initialUser, authenticate
             <Dialog open={reportDialogOpen} onClose={handleCloseReportDialog}>
                 <DialogTitle>Report User</DialogTitle>
                 <DialogContent>
+                    {report.error && <Alert severity="error" sx={{ mt: 1 }}>{report.error}</Alert>}
                     <FormControl fullWidth sx={{ mt: 2 }}>
                         <InputLabel>Reason</InputLabel>
                         <Select
@@ -501,15 +491,15 @@ const ProfileDetail: React.FC<ProfileDetailProps> = ({ initialUser, authenticate
                         sx={{ mt: 2 }}
                     />
                     <Box sx={{ mt: 2, display: 'flex', justifyContent: 'flex-end' }}>
-                        <Button onClick={handleCloseReportDialog} sx={{ mr: 1 }}>
+                        <Button onClick={handleCloseReportDialog} sx={{ mr: 1 }} disabled={report.pending}>
                             Cancel
                         </Button>
                         <Button
                             variant="contained"
                             onClick={handleSubmitReport}
-                            disabled={!selectedReason}
+                            disabled={!selectedReason || report.pending}
                         >
-                            Submit Report
+                            {report.pending ? 'Submitting...' : 'Submit Report'}
                         </Button>
                     </Box>
                 </DialogContent>

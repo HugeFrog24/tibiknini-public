@@ -30,4 +30,21 @@ export async function ensureContentSchema(client: PoolClient) {
       attempts integer NOT NULL
     )
   `);
+  await client.query(`
+    CREATE TABLE IF NOT EXISTS content_report_create_receipt (
+      requester_id bigint NOT NULL REFERENCES users_customuser(id) ON DELETE CASCADE,
+      idempotency_key uuid NOT NULL,
+      request_hash text NOT NULL,
+      result jsonb NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY (requester_id, idempotency_key)
+    )
+  `);
+  await client.query(`
+    CREATE TABLE IF NOT EXISTS content_report_write_limit (
+      user_id bigint PRIMARY KEY REFERENCES users_customuser(id) ON DELETE CASCADE,
+      window_start timestamptz NOT NULL,
+      attempts integer NOT NULL
+    )
+  `);
 }

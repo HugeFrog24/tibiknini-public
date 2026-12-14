@@ -120,8 +120,10 @@ now use React Router server routes against the replayed blog tables; see
 actions, and Django's former post-write URLs are read-only; see
 `docs/content-write-cutover.md`. Likes also use React Router actions; see
 `docs/like-cutover.md`. Comment reads and writes also use React Router; see
-`docs/comment-read-cutover.md` and `docs/comment-write-cutover.md`. The remaining
-unification work includes reporting, moderation, other Django routes, and
+`docs/comment-read-cutover.md` and `docs/comment-write-cutover.md`. Report
+submissions and reason loading have moved too; see
+`docs/report-submission-cutover.md`. The remaining unification work includes
+staff report listing and review, other moderation and Django routes, and
 administration before retiring the bridge.
 
 Current upstream references: [React Router integration](https://better-auth.com/docs/integrations/react-router),

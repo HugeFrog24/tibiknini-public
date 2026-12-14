@@ -1,5 +1,5 @@
 import * as React from "react";
-import { useNavigate, Link, useFetcher, useActionData } from "react-router";
+import { useNavigate, Link } from "react-router";
 import {
     Favorite as FavoriteIcon,
     Edit as EditIcon,
@@ -26,7 +26,8 @@ import {
     InputLabel,
     TextField,
     Button,
-    Tooltip
+    Tooltip,
+    Alert
 } from '@mui/material';
 
 import UserContext, { type UserContextType } from "../contexts/UserContext";
@@ -35,6 +36,7 @@ import { showToastMessage, ACTIONS } from "../constants/Constants";
 import { useBlogPost } from "../hooks/useBlogPost";
 import { TOAST_MESSAGES } from "../constants/toastMessages";
 import { toast } from "react-toastify";
+import { useReportSubmission } from "../hooks/useReportSubmission";
 
 interface Author {
     id: number;
@@ -67,8 +69,6 @@ interface BlogPostDetailProps {
 
 export default function BlogPostDetail({ post, comments = [], reportReasons = [] }: BlogPostDetailProps) {
     const navigate = useNavigate();
-    const fetcher = useFetcher();
-    const actionData = useActionData() as { success?: boolean; error?: string; report?: any } | undefined;
     const { user, isAuthenticated } = React.useContext<UserContextType>(UserContext);
     const { deleteBlogPost } = useBlogPost();
     const [likesCount, setLikesCount] = React.useState(post.likes_count);
@@ -86,6 +86,11 @@ export default function BlogPostDetail({ post, comments = [], reportReasons = []
     const [reportDialogOpen, setReportDialogOpen] = React.useState(false);
     const [selectedReason, setSelectedReason] = React.useState('');
     const [reportDescription, setReportDescription] = React.useState('');
+    const report = useReportSubmission(() => {
+        setReportDialogOpen(false);
+        setSelectedReason('');
+        setReportDescription('');
+    });
     
     // Delete confirmation dialog state
     const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
@@ -183,33 +188,17 @@ export default function BlogPostDetail({ post, comments = [], reportReasons = []
     };
 
     const handleCloseReportDialog = () => {
+        if (report.pending) return;
         setReportDialogOpen(false);
         setSelectedReason('');
         setReportDescription('');
+        report.clearError();
     };
 
     const handleSubmitReport = () => {
         if (!selectedReason) return;
-
-        const formData = new FormData();
-        formData.append('_action', 'reportPost');
-        formData.append('reason', selectedReason);
-        formData.append('description', reportDescription.trim());
-
-        fetcher.submit(formData, { method: 'post' });
-        handleCloseReportDialog();
+        report.submit('post', post.id, Number(selectedReason), reportDescription);
     };
-
-    // Handle action responses
-    React.useEffect(() => {
-        if (actionData?.error) {
-            console.error('🔍 DEBUG: Action error:', actionData.error);
-            // You can add toast notification here
-        } else if (actionData?.success && actionData?.report) {
-            console.log('🔍 DEBUG: Post reported successfully:', actionData);
-            // You can add success toast notification here
-        }
-    }, [actionData]);
 
     return (
         <Container maxWidth="md">
@@ -392,6 +381,7 @@ export default function BlogPostDetail({ post, comments = [], reportReasons = []
             <Dialog open={reportDialogOpen} onClose={handleCloseReportDialog}>
                 <DialogTitle>Report Post</DialogTitle>
                 <DialogContent>
+                    {report.error && <Alert severity="error" sx={{ mt: 1 }}>{report.error}</Alert>}
                     <FormControl fullWidth sx={{ mt: 2 }}>
                         <InputLabel>Reason</InputLabel>
                         <Select
@@ -416,15 +406,15 @@ export default function BlogPostDetail({ post, comments = [], reportReasons = []
                         sx={{ mt: 2 }}
                     />
                     <Box sx={{ mt: 2, display: 'flex', justifyContent: 'flex-end' }}>
-                        <Button onClick={handleCloseReportDialog} sx={{ mr: 1 }}>
+                        <Button onClick={handleCloseReportDialog} sx={{ mr: 1 }} disabled={report.pending}>
                             Cancel
                         </Button>
                         <Button
                             variant="contained"
                             onClick={handleSubmitReport}
-                            disabled={!selectedReason}
+                            disabled={!selectedReason || report.pending}
                         >
-                            Submit Report
+                            {report.pending ? 'Submitting...' : 'Submit Report'}
                         </Button>
                     </Box>
                 </DialogContent>

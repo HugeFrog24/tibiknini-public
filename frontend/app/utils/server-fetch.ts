@@ -52,10 +52,6 @@ export async function fetchPublicBlogPost(postId: string, request?: Request) {
   return getPostById(postId, request);
 }
 
-export async function fetchReportReasons() {
-  return fetchFromApi('/moderation/reasons/');
-}
-
 export async function fetchReports(request: Request, page?: number) {
   const query = page ? `?page=${page}` : '';
   return fetchFromApi(`/moderation/reports/${query}`, {
@@ -76,54 +72,6 @@ export async function reviewReport(reportId: string, verdict: string, note: stri
     body: JSON.stringify({
       verdict,
       note: note || '',
-    }),
-  });
-}
-
-export async function reportComment(commentId: string, reason: string, description: string, request: Request) {
-  return fetchFromApi('/moderation/reports/', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Cookie: request.headers.get('Cookie') || '',
-      'X-CSRFToken': extractCSRFToken(request),
-    },
-    body: JSON.stringify({
-      comment_id: commentId,
-      reason,
-      description: description || '',
-    }),
-  });
-}
-
-export async function reportPost(postId: string, reason: string, description: string, request: Request) {
-  return fetchFromApi('/moderation/reports/', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Cookie: request.headers.get('Cookie') || '',
-      'X-CSRFToken': extractCSRFToken(request),
-    },
-    body: JSON.stringify({
-      post_id: postId,
-      reason,
-      description: description || '',
-    }),
-  });
-}
-
-export async function reportUser(userId: string, reason: string, description: string, request: Request) {
-  return fetchFromApi('/moderation/reports/', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Cookie: request.headers.get('Cookie') || '',
-      'X-CSRFToken': extractCSRFToken(request),
-    },
-    body: JSON.stringify({
-      user_id: userId,
-      reason,
-      description: description || '',
     }),
   });
 }

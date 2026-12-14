@@ -1,9 +1,10 @@
 import * as React from "react";
-import { LoaderFunctionArgs, MetaFunction, redirect, ActionFunctionArgs } from "react-router";
+import { LoaderFunctionArgs, MetaFunction, redirect } from "react-router";
 import { useLoaderData } from "react-router";
 import { Box } from "@mui/material";
 import ProfileDetail from "../components/ProfileDetail";
-import { fetchPublicProfile, fetchAuthenticatedUser, fetchReportReasons, reportUser } from "../utils/server-fetch";
+import { fetchPublicProfile, fetchAuthenticatedUser } from "../utils/server-fetch";
+import { listReportReasons } from "../content/reports.server";
 import type { User } from "../types/user";
 
 
@@ -34,70 +35,18 @@ export async function loader({ params, request }: LoaderFunctionArgs) {
     // Fetch public profile data and report reasons in parallel
     const [userData, reportReasonsData] = await Promise.all([
       fetchPublicProfile(username),
-      fetchReportReasons().catch(error => {
-        console.error('Error fetching report reasons:', error);
-        return { results: [] }; // Return empty results on error
-      })
+      listReportReasons(request)
     ]);
 
     return {
       user: userData,
       authenticatedUser,
-      reportReasons: reportReasonsData.results || []
+      reportReasons: reportReasonsData
     };
   } catch (error: any) {
     if (error instanceof Response) throw error;
     console.error("Error loading user profile:", error);
     throw new Response("Error loading user profile", { status: 500 });
-  }
-}
-
-export async function action({ request, params }: ActionFunctionArgs) {
-  const { username } = params;
-  
-  if (!username) {
-    throw new Response("Username is required", { status: 400 });
-  }
-
-  try {
-    const formData = await request.formData();
-    const actionType = formData.get('_action') as string;
-    
-    console.log('🔍 DEBUG: User action function called with:', actionType);
-    console.log('🔍 DEBUG: Username:', username);
-    
-    switch (actionType) {
-      case 'reportUser': {
-        const reason = formData.get('reason') as string;
-        const description = formData.get('description') as string;
-        
-        if (!reason) {
-          return { error: 'Reason is required' };
-        }
-
-        // Get the user data to find the user ID
-        const userData = await fetchPublicProfile(username);
-        
-        console.log('🔍 DEBUG: Reporting user:', userData.id, 'Reason:', reason);
-        
-        const report = await reportUser(userData.id.toString(), reason, description || '', request);
-        
-        console.log('🔍 DEBUG: User reported successfully:', report);
-        return { success: true, report };
-      }
-      
-      default:
-        console.log('🔍 DEBUG: Unknown action type:', actionType);
-        return { error: 'Unknown action type' };
-    }
-  } catch (error) {
-    console.error('🔍 DEBUG: Action error:', error);
-    
-    if (error instanceof Response) {
-      throw error;
-    }
-    
-    return { error: 'An error occurred while processing your request' };
   }
 }
 

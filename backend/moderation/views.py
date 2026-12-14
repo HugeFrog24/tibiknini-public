@@ -25,13 +25,12 @@ class ReportReasonViewSet(viewsets.ReadOnlyModelViewSet):
 
 
 class ContentReportViewSet(
-    mixins.CreateModelMixin,
     mixins.ListModelMixin,
     mixins.RetrieveModelMixin,
     viewsets.GenericViewSet,
 ):
     """
-    API endpoint for creating and listing reports.
+    Legacy API endpoint for listing reports and staff review.
     Users can only see their own reports, staff can see all.
     """
 
@@ -44,9 +43,6 @@ class ContentReportViewSet(
             return ContentReport.objects.all()
         # Regular users can only see their own reports
         return ContentReport.objects.filter(reporter=self.request.user)
-
-    def perform_create(self, serializer):
-        serializer.save(reporter=self.request.user)
 
     @action(detail=True, methods=["post"])
     def review(self, request, pk=None):
