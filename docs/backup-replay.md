@@ -46,6 +46,19 @@ It runs after the normal local probes, using a separate marked bind root under
 `ABSOLUTE_LOCAL_PATH/archive-replay`. Repeated runs create distinct bind
 directories so earlier clones remain available for inspection.
 
+Add `--browser-smoke` to the standalone command to start the current production
+frontend and Nginx images against the later `dumps/` clone. The browser
+completes the restored site's database and Mailpit email setup, checks public
+pages plus an archived post and image, resets the archived superuser through
+the emailed link, chooses no external CAPTCHA through the recovery form, and
+checks staff access. It uses a fresh loopback HTTPS certificate and ephemeral
+loopback ports. Python `cryptography`, Node, Playwright, Chrome or a Playwright
+Chromium installation, Docker, and the archived media tarball are required.
+The probe checks container labels and bind mounts before changing the clone.
+It saves browser failure screenshots and private container logs under the
+marked run directory. The cloned database, media, config, TLS, and Mailpit
+bind data remain after the containers stop.
+
 For a manual replay or production recovery rehearsal, use this procedure:
 
 1. Start a **new** PostgreSQL 15 instance whose data directory is a host bind

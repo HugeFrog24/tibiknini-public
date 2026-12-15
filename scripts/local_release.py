@@ -161,6 +161,8 @@ def main():
     parser.add_argument("--probes-only", action="store_true", help="Reuse built images and setup during probe debugging")
     parser.add_argument("--archive-replay", action="store_true",
                         help="Also replay both pinned September SQL archives into isolated bind-mounted clones")
+    parser.add_argument("--archive-browser", action="store_true",
+                        help="Replay the September archives and run a production-image browser smoke on the repo clone")
     parser.add_argument("--probe", action="append", choices=PROBES, help="Run only the named probe; repeat as needed")
     parser.add_argument("--keep-running", action="store_true", help="Leave this marked stack up for debugging")
     args = parser.parse_args()
@@ -284,9 +286,12 @@ def main():
                     env=env, log_dir=logs)
             if not args.keep_running:
                 command("Stop disposable stack, preserving bind data", compose + ["down"], env=env, log_dir=logs)
-    if args.archive_replay:
-        command("September archive replay", [sys.executable, str(ROOT / "scripts" / "local_archive_replay.py"),
-                                             "--data-dir", str(data_dir / "archive-replay")], log_dir=logs)
+    if args.archive_replay or args.archive_browser:
+        replay = [sys.executable, str(ROOT / "scripts" / "local_archive_replay.py"),
+                  "--data-dir", str(data_dir / "archive-replay")]
+        if args.archive_browser:
+            replay.append("--browser-smoke")
+        command("September archive replay", replay, log_dir=logs)
     print(f"[release] PASS: {scope}; logs in {logs}", flush=True)
 
 

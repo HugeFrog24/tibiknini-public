@@ -45,8 +45,10 @@ inspection. Run the full command again after a fix. Add `--archive-replay` to
 replay both pinned September SQL archives into a separate marked PostgreSQL
 bind root after the normal probes. The archives and generated replay SQL are
 never written into the release bind root. See [backup-replay.md](backup-replay.md)
-for the standalone command and checks. This optional gate uses Docker and the
-archived files, but no public host or paid service.
+for the standalone command and checks. Add `--archive-browser` to run the same
+replay followed by the production-image browser smoke against its later clone.
+These optional gates use Docker and the archived files, but no public host or
+paid service.
 
 ## Result on 14 December 2026
 
@@ -101,3 +103,18 @@ disposable PostgreSQL containers and private networks stopped; the clone bind
 data and private logs remain. A startup race found during the first rehearsal
 was fixed by waiting for the final PostgreSQL server's TCP listener instead of
 the entrypoint's temporary initialization server.
+
+## Production-image archive browser smoke on 15 December 2026
+
+The standalone `local_archive_replay.py --browser-smoke` command and a selected
+`local_release.py --archive-browser` run passed against separate fresh clones.
+The rendered wizard connected to the later September archive and completed
+local Mailpit email setup. The browser loaded public pages, an archived post,
+and an archived image through the production Nginx gateway. It requested an
+admin password reset, opened the actual emailed Better Auth link, set a new
+throwaway password, chose no external CAPTCHA in the recovery form, and signed
+in as staff and superuser. The final clone had three users, ten posts, one
+SMTP row, one legacy auth mapping, and `captcha_mode=none`. Disposable
+containers and private networks stopped cleanly; marked bind data and private
+logs remain. This is a local loopback HTTPS rehearsal with Mailpit, not a
+public-host or external SMTP delivery test.
