@@ -6,4 +6,4 @@ After=docker.service
 [Service]
 Type=oneshot
 EnvironmentFile=/etc/tibiknini/backup.env
-ExecStart=/usr/bin/python3 ${TIBIKNINI_REPO}/scripts/prod_backup.py capture --data-dir ${PROD_DATA_DIR} --project ${PROD_PROJECT} --backup-root ${BACKUP_ROOT} --mirror-root ${MIRROR_ROOT} --keep ${BACKUP_KEEP}
+ExecStart=/usr/bin/python3 ${TIBIKNINI_REPO}/scripts/prod_backup.py capture --data-dir ${PROD_DATA_DIR} --project ${PROD_PROJECT} --backup-root ${BACKUP_ROOT} --mirror-root ${MIRROR_ROOT} --mirror-mount ${MIRROR_MOUNT} --keep ${BACKUP_KEEP}

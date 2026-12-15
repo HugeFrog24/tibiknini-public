@@ -9,7 +9,7 @@ production bind root; it stops its exact Compose project without deleting data.
 import argparse
 import json
 import os
-import re
+import secrets
 import subprocess
 import sys
 import tarfile
@@ -17,9 +17,9 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from prod_backup import (ROOT, PROJECT, ROOT_MARKER, ROOT_MARKER_VALUE, checked_config,
+from prod_backup import (ROOT, PROJECT, checked_config,
                          digest, gateway, inspect, marked_source, run, safe_path, snapshot,
-                         wait_healthy)
+                         wait_healthy, separate)
 
 
 MARKER = ".tibiknini-image-package"
@@ -50,7 +50,7 @@ def package(args) -> None:
     logs.mkdir()
     source_tar = output / "source.tar"
     run("Archive tracked image sources", ["git", "archive", "--format=tar", "-o", str(source_tar),
-                                          revision, "frontend", "nginx", "postgres"], logs)
+                                          revision, "docker-compose.yml", "frontend", "nginx", "postgres"], logs)
     source = output / "source"
     source.mkdir()
     with tarfile.open(source_tar) as archive:
@@ -99,13 +99,23 @@ def verify(output: Path, *, load: bool) -> dict:
     return manifest
 
 
-def override_file(path: Path, manifest: dict, http_port: int, https_port: int) -> None:
+def base_compose(package_dir: Path, manifest: dict) -> bytes:
+    with tarfile.open(package_dir / "source.tar") as archive:
+        try:
+            member = archive.extractfile("docker-compose.yml")
+        except KeyError:
+            member = None
+        if member:
+            return member.read()
+    # Packages made before the Compose snapshot was included need the exact
+    # revision in the local Git checkout. Newly built packages are portable.
+    return subprocess.check_output(["git", "show", f"{manifest['revision']}:docker-compose.yml"], cwd=ROOT)
+
+
+def override_file(path: Path, manifest: dict) -> None:
     tags = manifest["tags"]
     path.write_text("services:\n" +
                     "  nginx:\n    build: !reset null\n    image: " + tags["nginx"] + "\n" +
-                    "    ports: !override\n" +
-                    f"      - '127.0.0.1:{http_port}:80'\n" +
-                    f"      - '127.0.0.1:{https_port}:443'\n" +
                     "  frontend:\n    build: !reset null\n    image: " + tags["frontend"] + "\n" +
                     "  presence:\n    build: !reset null\n    image: " + tags["frontend"] + "\n" +
                     "  mail-worker:\n    build: !reset null\n    image: " + tags["frontend"] + "\n" +
@@ -114,13 +124,26 @@ def override_file(path: Path, manifest: dict, http_port: int, https_port: int) -
                     "  prod-db-check:\n    image: " + tags["gate"] + "\n", encoding="utf-8")
 
 
-def compose(project: str, override: Path) -> list[str]:
-    return ["docker", "compose", "-f", str(ROOT / "docker-compose.yml"), "-f", str(override),
+def render_files(package_dir: Path, manifest: dict, output: Path) -> tuple[Path, Path]:
+    if output.exists() and any(output.iterdir()):
+        fail(f"Rendered deployment directory must be absent or empty: {output}")
+    output.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if os.name != "nt":
+        output.chmod(0o700)
+    base, override = output / "docker-compose.yml", output / "release.compose.yml"
+    base.write_bytes(base_compose(package_dir, manifest))
+    override_file(override, manifest)
+    (output / "release-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    return base, override
+
+
+def compose(project: str, base: Path, override: Path) -> list[str]:
+    return ["docker", "compose", "-f", str(base), "-f", str(override),
             "-p", project, "--profile", "prod"]
 
 
-def check_compose(project: str, override: Path, manifest: dict, env: dict, logs: Path) -> None:
-    config = json.loads(run("Resolve release Compose", compose(project, override) + ["config", "--format", "json"],
+def check_compose(project: str, base: Path, override: Path, manifest: dict, env: dict, logs: Path) -> None:
+    config = json.loads(run("Resolve release Compose", compose(project, base, override) + ["config", "--format", "json"],
                             logs, env=env))
     for service, role in (("frontend", "frontend"), ("presence", "frontend"),
                           ("mail-worker", "frontend"), ("nginx", "nginx"), ("postgres", "postgres"),
@@ -128,6 +151,18 @@ def check_compose(project: str, override: Path, manifest: dict, env: dict, logs:
         item = config["services"][service]
         if "build" in item or item.get("image") != manifest["tags"][role]:
             fail(f"{service} would build or pull an unexpected image")
+
+
+def render(args) -> None:
+    package_dir, output = safe_path(args.package), safe_path(args.output_dir)
+    separate(package_dir, output)
+    manifest = verify(package_dir, load=args.load)
+    base, override = render_files(package_dir, manifest, output)
+    env = os.environ | {"PROD_DATA_DIR": str(output / "example-data"),
+                        "PROD_DB_PASSWORD": "render-check-only", "DOMAIN_NAME": "localhost",
+                        "PROD_HTTP_BIND": "127.0.0.1:19089:80", "PROD_HTTPS_BIND": "127.0.0.1:19449:443"}
+    check_compose("tibiknini-render-check", base, override, manifest, env, output / "logs")
+    print(f"[prod-release] PASS rendered {manifest['revision'][:12]} deployment at {output}", flush=True)
 
 
 def verify_running(project: str, data: Path, manifest: dict) -> None:
@@ -156,18 +191,24 @@ def drill(args) -> None:
         fail("Promotion and rollback need two different revisions")
     logs = data / "release-drill-logs"
     logs.mkdir(exist_ok=True)
-    override = data / "release-drill.compose.yml"
     env = os.environ | {"PROD_DATA_DIR": str(data), "PROD_DB_PASSWORD": config["POSTGRES_PASSWORD"],
-                        "DOMAIN_NAME": args.domain}
+                        "DOMAIN_NAME": args.domain,
+                        "PROD_HTTP_BIND": f"127.0.0.1:{args.http_port}:80",
+                        "PROD_HTTPS_BIND": f"127.0.0.1:{args.https_port}:443"}
     baseline = None
     started = False
+    files = None
+    run_dir = data / ("release-drill-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") +
+                      "-" + secrets.token_hex(4))
     try:
-        for label, manifest in (("previous", old), ("current", new), ("rollback", old), ("current-final", new)):
-            override_file(override, manifest, args.http_port, args.https_port)
-            check_compose(args.project, override, manifest, env, logs)
+        for label, package_dir, manifest in (("previous", previous, old), ("current", current, new),
+                                             ("rollback", previous, old), ("current-final", current, new)):
+            files = render_files(package_dir, manifest, run_dir / label)
+            base, override = files
+            check_compose(args.project, base, override, manifest, env, run_dir / label / "logs")
             # A failed Compose up may already have created part of the stack.
             started = True
-            run(f"Deploy {label} saved images", compose(args.project, override) +
+            run(f"Deploy {label} saved images", compose(args.project, base, override) +
                 ["up", "-d", "--no-build", "--pull", "never", "nginx"], logs, env=env)
             verify_running(args.project, data, manifest)
             for attempt in range(90):
@@ -193,8 +234,8 @@ def drill(args) -> None:
                     fail(f"Media changed during {label} release")
             print(f"[prod-release] PASS {label}: exact images, HTTPS, database and media", flush=True)
     finally:
-        if started:
-            run("Stop release drill preserving binds", compose(args.project, override) + ["down"],
+        if started and files:
+            run("Stop release drill preserving binds", compose(args.project, *files) + ["down"],
                 logs, env=env)
 
 
@@ -207,6 +248,10 @@ def main() -> None:
     check = sub.add_parser("verify", help="Verify saved image tar and loaded image IDs")
     check.add_argument("--package", required=True, type=Path)
     check.add_argument("--load", action="store_true", help="Load the tar before checking image IDs")
+    output = sub.add_parser("render", help="Verify a package and render its production Compose files")
+    output.add_argument("--package", required=True, type=Path)
+    output.add_argument("--output-dir", required=True, type=Path)
+    output.add_argument("--load", action="store_true", help="Load the package images before rendering")
     test = sub.add_parser("drill", help="Deploy previous, promote current, roll back, re-promote")
     test.add_argument("--previous-package", required=True, type=Path)
     test.add_argument("--current-package", required=True, type=Path)
@@ -220,6 +265,8 @@ def main() -> None:
         package(args)
     elif args.action == "verify":
         verify(safe_path(args.package), load=args.load)
+    elif args.action == "render":
+        render(args)
     else:
         drill(args)
 
@@ -227,6 +274,6 @@ def main() -> None:
 if __name__ == "__main__":
     try:
         main()
-    except (RuntimeError, subprocess.CalledProcessError, OSError, ValueError) as error:
+    except (RuntimeError, subprocess.CalledProcessError, OSError, ValueError, tarfile.TarError) as error:
         print(f"[prod-release] ERROR: {error}", file=sys.stderr)
         raise SystemExit(1)

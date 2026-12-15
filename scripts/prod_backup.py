@@ -15,6 +15,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -27,6 +28,7 @@ BACKUP_MARKER = ".tibiknini-backup-root"
 BACKUP_MARKER_VALUE = "tibiknini-backup-root-v1"
 BUNDLE_MARKER = ".tibiknini-backup-bundle"
 BUNDLE_MARKER_VALUE = "tibiknini-backup-bundle-v1"
+BUNDLE_NAME = re.compile(r"\d{8}T\d{6}Z-[0-9a-f]{8}\Z")
 PROJECT = re.compile(r"tibiknini-[a-z0-9-]{3,60}\Z")
 DATA_DIRS = ("config", "media", "tls", "redis-archive")
 SNAPSHOT_SQL = ("SELECT row_to_json(t) FROM (SELECT "
@@ -103,6 +105,27 @@ def backup_root(path: Path) -> None:
     if os.name != "nt":
         path.chmod(0o700)
         marker.chmod(0o600)
+
+
+def checked_mirror(source: Path, backups: Path, mirror: Path, mount: Path) -> None:
+    if not mount.is_dir() or not os.path.ismount(mount):
+        fail(f"Mirror mount is absent: {mount}")
+    if os.name != "nt" and mount == Path(mount.anchor):
+        fail("The filesystem root cannot be the mirror mount")
+    if mirror != mount and mount not in mirror.parents:
+        fail("Mirror root must be beneath its declared mount")
+    if not mirror.is_dir() or mirror.stat().st_dev != mount.stat().st_dev:
+        fail("Mirror root is absent or on a different mount")
+    if mirror.stat().st_dev in (source.stat().st_dev, backups.stat().st_dev):
+        fail("Mirror must use a different filesystem from data and primary backup")
+    marker = mirror / BACKUP_MARKER
+    if not marker.is_file() or marker.read_text(encoding="utf-8").strip() != BACKUP_MARKER_VALUE:
+        fail("Mirror root must be prepared and marked before capture")
+    # A missing, read-only, or full destination must fail before writers pause.
+    with tempfile.NamedTemporaryFile(dir=mirror, prefix=".tibiknini-write-probe-", mode="wb") as probe:
+        probe.write(b"tibiknini backup mirror probe\n")
+        probe.flush()
+        os.fsync(probe.fileno())
 
 
 def empty_target(path: Path) -> None:
@@ -215,7 +238,7 @@ def verify(bundle: Path) -> dict:
 def prune(root: Path, keep: int) -> None:
     bundles = []
     for path in root.iterdir():
-        if path.is_dir() and (path / BUNDLE_MARKER).is_file() and \
+        if path.is_dir() and BUNDLE_NAME.fullmatch(path.name) and (path / BUNDLE_MARKER).is_file() and \
                 (path / BUNDLE_MARKER).read_text(encoding="utf-8").strip() == BUNDLE_MARKER_VALUE:
             bundles.append(path)
     for path in sorted(bundles, key=lambda item: item.name, reverse=True)[keep:]:
@@ -227,15 +250,18 @@ def prune(root: Path, keep: int) -> None:
 
 def capture(args) -> None:
     source, backups = safe_path(args.data_dir), safe_path(args.backup_root)
+    if bool(args.mirror_root) != bool(args.mirror_mount):
+        fail("Supply --mirror-root and --mirror-mount together")
     mirrors = safe_path(args.mirror_root) if args.mirror_root else None
+    mirror_mount = safe_path(args.mirror_mount) if args.mirror_mount else None
     separate(*([source, backups, mirrors] if mirrors else [source, backups]))
+    if not PROJECT.fullmatch(args.project) or args.keep < 1:
+        fail("Choose a named production project and keep at least one backup")
     marked_source(source)
     config = checked_config(source)
     backup_root(backups)
     if mirrors:
-        backup_root(mirrors)
-    if not PROJECT.fullmatch(args.project) or args.keep < 1:
-        fail("Choose a named production project and keep at least one backup")
+        checked_mirror(source, backups, mirrors, mirror_mount)
     postgres = inspect(args.project, "postgres", {"/var/lib/postgresql/data": source / "postgres"})
     frontend = inspect(args.project, "frontend", {"/config": source / "config",
                                                     "/var/www/media": source / "media"})
@@ -259,12 +285,12 @@ def capture(args) -> None:
     bundle_name = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + secrets.token_hex(4)
     bundle = backups / bundle_name
     bundle.mkdir(mode=0o700)
-    (bundle / BUNDLE_MARKER).write_text(BUNDLE_MARKER_VALUE + "\n", encoding="utf-8")
     if os.name != "nt":
         bundle.chmod(0o700)
     logs = bundle / "logs"
     logs.mkdir()
     stopped = False
+    completed = False
     try:
         # A failed Compose stop can already have stopped some writers.
         stopped = True
@@ -291,17 +317,26 @@ def capture(args) -> None:
         (bundle / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         if os.name != "nt":
             (bundle / "manifest.json").chmod(0o600)
+        (bundle / BUNDLE_MARKER).write_text(BUNDLE_MARKER_VALUE + "\n", encoding="utf-8")
         verify(bundle)
+        completed = True
     finally:
-        if stopped:
-            run("Resume application writers", compose(args.project) + ["start", *running], logs,
-                env=environment)
+        try:
+            if not completed:
+                (bundle / BUNDLE_MARKER).unlink(missing_ok=True)
+        finally:
+            if stopped:
+                run("Resume application writers", compose(args.project) + ["start", *running], logs,
+                    env=environment)
     if mirrors:
+        checked_mirror(source, backups, mirrors, mirror_mount)
         target = mirrors / bundle_name
-        if target.exists():
-            fail("Mirror already contains this bundle name")
-        copy_tree(bundle, target)
-        verify(target)
+        incoming = mirrors / (".incoming-" + bundle_name)
+        if target.exists() or incoming.exists():
+            fail("Mirror already contains this bundle name or an incomplete copy")
+        copy_tree(bundle, incoming)
+        verify(incoming)
+        incoming.rename(target)
         prune(mirrors, args.keep)
     prune(backups, args.keep)
     print(f"[prod-backup] PASS backup {bundle}", flush=True)
@@ -403,6 +438,8 @@ def main() -> None:
     take.add_argument("--project", required=True)
     take.add_argument("--backup-root", required=True, type=Path)
     take.add_argument("--mirror-root", type=Path, help="Optional separate second-copy root")
+    take.add_argument("--mirror-mount", type=Path,
+                      help="Existing mounted filesystem containing --mirror-root; required with it")
     take.add_argument("--keep", type=int, default=14, help="Retain this many marked bundles in each backup root")
     check = sub.add_parser("verify", help="Check a saved bundle's marker and every SHA-256")
     check.add_argument("--bundle", required=True, type=Path)
