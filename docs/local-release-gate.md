@@ -66,6 +66,8 @@ The default run does not replay the September archive or prove a public host's D
 trusted TLS, firewall, external SMTP, or host backup and restore. The
 separate [cold bind-root restore rehearsal](bind-restore-rehearsal.md) tests a
 completed local installation against a second marked root. The
+separate [current-schema logical backup rehearsal](current-backup-rehearsal.md)
+tests `pg_dump` and `pg_restore` into another marked bind root. The
 production-image auth limiter rehearsal in `better-auth-cutover.md` retains
 the strict post-restart 429 assertion; a Vite dev restart can outlast the
 short login window, so this gate checks its stored count across that restart.
@@ -118,3 +120,18 @@ SMTP row, one legacy auth mapping, and `captcha_mode=none`. Disposable
 containers and private networks stopped cleanly; marked bind data and private
 logs remain. This is a local loopback HTTPS rehearsal with Mailpit, not a
 public-host or external SMTP delivery test.
+
+## Fresh combined gate on 15 December 2026
+
+A new marked bind root passed the complete gate with `--archive-browser`:
+dependency audits, all 20 probes, both pinned September SQL replays, and the
+production-image browser clickthrough. The gateway, frontend, PostgreSQL, and
+Mailpit stacks stopped while their bind data and private logs stayed on disk.
+An initial run on a different fresh root reached the comment browser probe,
+where the Vite dev process exited with `SIGSEGV`. That probe passed when rerun
+on the preserved root, and the complete second fresh run passed. This remains
+an intermittent development-runtime finding rather than a reproduced test
+failure. The later standalone archive browser rehearsal also covers the
+archived reader, staff denial, and PostgreSQL/frontend restart. A selected
+`--probes-only --probe e2e_reflow_320.mjs --archive-browser` release run passed
+again after those browser assertions were added.

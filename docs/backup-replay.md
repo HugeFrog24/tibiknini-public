@@ -51,7 +51,11 @@ frontend and Nginx images against the later `dumps/` clone. The browser
 completes the restored site's database and Mailpit email setup, checks public
 pages plus an archived post and image, resets the archived superuser through
 the emailed link, chooses no external CAPTCHA through the recovery form, and
-checks staff access. It uses a fresh loopback HTTPS certificate and ephemeral
+checks staff access. It also resets an archived nonstaff reader through a
+separate mailed link, checks public access and staff denial, then restarts
+PostgreSQL and the frontend and rechecks both sessions, the post, and media.
+The final clone retains three users, ten posts, and two legacy auth mappings.
+It uses a fresh loopback HTTPS certificate and ephemeral
 loopback ports. Python `cryptography`, Node, Playwright, Chrome or a Playwright
 Chromium installation, Docker, and the archived media tarball are required.
 The probe checks container labels and bind mounts before changing the clone.

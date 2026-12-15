@@ -205,13 +205,16 @@ def run_browser_smoke(container: str, database: str, password: str, network: str
     admin = json.loads(query(container, database, "SELECT row_to_json(t) FROM ("
         "SELECT username, email FROM users_customuser WHERE is_superuser AND is_active ORDER BY id LIMIT 1) t",
         logs, "Browser expected admin"))
+    reader = json.loads(query(container, database, "SELECT row_to_json(t) FROM ("
+        "SELECT username, email FROM users_customuser WHERE NOT is_staff AND is_active ORDER BY id LIMIT 1) t",
+        logs, "Browser expected reader"))
     post = json.loads(query(container, database, "SELECT row_to_json(t) FROM ("
         "SELECT id, title FROM blog_blogpost WHERE NOT is_draft AND NOT hidden ORDER BY id LIMIT 1) t",
         logs, "Browser expected post"))
     image = query(container, database, "SELECT image FROM users_profile WHERE image <> '' "
                   "ORDER BY id LIMIT 1", logs, "Browser expected image")
-    if not expected or not admin or not post or not image:
-        raise RuntimeError("Archived site, admin, public post, or image is missing")
+    if not expected or not admin or not reader or not post or not image:
+        raise RuntimeError("Archived site, admin, reader, public post, or image is missing")
 
     frontend_image = f"tibiknini-archive-frontend-{suffix}"
     nginx_image = f"tibiknini-archive-nginx-{suffix}"
@@ -258,6 +261,7 @@ def run_browser_smoke(container: str, database: str, password: str, network: str
             "E2E_ARCHIVE_DATA_DIR": str(run_dir), "E2E_ARCHIVE_PREFIX": prefix,
             "E2E_ARCHIVE_DB_PASSWORD": password, "E2E_ARCHIVE_DB_NAME": database,
             "E2E_ARCHIVE_ADMIN_USERNAME": admin["username"], "E2E_ARCHIVE_ADMIN_EMAIL": admin["email"],
+            "E2E_ARCHIVE_READER_USERNAME": reader["username"], "E2E_ARCHIVE_READER_EMAIL": reader["email"],
             "E2E_ARCHIVE_SITE_TITLE": expected["site_title"],
             "E2E_ARCHIVE_SITE_DESCRIPTION": expected["site_description"],
             "E2E_ARCHIVE_POST_ID": str(post["id"]), "E2E_ARCHIVE_POST_TITLE": post["title"],
@@ -272,9 +276,9 @@ def run_browser_smoke(container: str, database: str, password: str, network: str
             "(SELECT count(*) FROM auth_legacy_user_map), "
             "(SELECT captcha_mode FROM core_siteinfo ORDER BY id LIMIT 1)",
             logs, "Browser final clone state")
-        if after != "3|10|1|1|none":
+        if after != "3|10|1|2|none":
             raise RuntimeError("Browser smoke changed archived counts or did not complete recovery")
-        print("[archive] PASS: production-image browser smoke on restored site, media and admin recovery",
+        print("[archive] PASS: production-image browser smoke on restored site, media, both users and restart",
               flush=True)
     finally:
         for role, name in reversed(list(names.items())):
