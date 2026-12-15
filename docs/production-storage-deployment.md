@@ -1,5 +1,8 @@
 # Production storage and deployment
 
+For the current go/no-go gates, scheduled backup, restore drill, and saved
+image promotion procedure, see [deployment-readiness.md](deployment-readiness.md).
+
 The production Compose profile stores all mutable state under one host path:
 `PROD_DATA_DIR` (default `/srv/tibiknini-data`). Its `config`, `media`,
 `postgres`, `tls`, and optional `redis-archive` directories are bind mounted. Nginx

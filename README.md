@@ -108,8 +108,10 @@ ports, logs, and scope.
 
 Prepare an absolute host directory outside the checkout and follow
 [production-storage-deployment.md](docs/production-storage-deployment.md). The
-default is `/srv/tibiknini-data`; set `PROD_DATA_DIR` to use another path. The
-production profile refuses to start PostgreSQL until that directory has its
+current [deployment readiness checklist](docs/deployment-readiness.md) records
+the backup, saved-image, native Linux, and public-host gates.
+The default is `/srv/tibiknini-data`; set `PROD_DATA_DIR` to use another path.
+The production profile refuses to start PostgreSQL until that directory has its
 five bind-mount subdirectories, an activation marker, and a non-placeholder
 `PROD_DB_PASSWORD` for database bootstrap. Existing named-volume installations
 must be copied and verified before marking the new directory.

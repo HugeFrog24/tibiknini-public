@@ -28,6 +28,8 @@ selected Compose projects, never invokes `down -v`, and retains the source,
 backup bundle, restored bind data, and private logs. The backup bundle
 contains credentials and user data, so keep it private. This is a local
 disaster-recovery rehearsal, not a scheduled production backup job.
+For the operational production backup and systemd timer, use
+[deployment-readiness.md](deployment-readiness.md).
 
 On 15 December 2026, the rehearsal passed with distinct source, backup, and
 restore roots. Users, posts, media, sessions, schema, and restart checks all

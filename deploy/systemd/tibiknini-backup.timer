@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily Tibik-Nini production backup
+
+[Timer]
+OnCalendar=*-*-* 02:00:00
+Persistent=true
+RandomizedDelaySec=15m
+Unit=tibiknini-backup.service
+
+[Install]
+WantedBy=timers.target

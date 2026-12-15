@@ -12,7 +12,7 @@ project was `tibiknini-restore-deploy`; its files are under the task workspace's
 read-only inputs. No production host, database, or existing Compose project
 was changed.
 
-The rehearsal used the current production Django, React Router, and Nginx
+The rehearsal used the then-current production Django, React Router, and Nginx
 images, Mailpit for SMTP, and a Redis instance. PostgreSQL, Redis, config,
 media, and static paths were all explicit host bind mounts. The six-file
 `dumps/backup-media-20231214-1550.tar.gz` was extracted into the isolated media

@@ -115,19 +115,19 @@ CSRF writes; report visibility and review; staff promotion and demotion on an
 existing session; Django deactivation; Mailpit password reset and old-session
 revocation; and account registration and deletion in both user stores.
 
-On 2026-12-14, the full matrix passed on the local HTTPS release-image stack
-using the restored September 2024 database clone, Mailpit, and a process-local
+On 2026-12-14, before Django source retirement, the full matrix passed on the
+local HTTPS release-image stack using the restored September 2024 database
+clone, Mailpit, and a process-local
 DNS override for `boger.dev` to loopback. A disposable certificate covered that
 host; no request reached the live site. This exercised secure Better Auth
 cookies, the configured Django host, CSRF, WebSocket origin checks, reset,
 deactivation, and deletion. An earlier run exposed account registration's
 comparison of the public HTTPS origin with the frontend's internal HTTP URL.
 The origin check now uses Nginx's overwritten `X-Forwarded-Proto` and forwarded
-Host. Django likewise uses that header for `request.is_secure()` in production.
-The production Nginx container currently publishes HTTP port 80 only. Before a
-live deployment, configure and verify TLS termination at Nginx, or explicitly
-design a trusted outer-proxy path that preserves the verified public scheme;
-the local TLS template is test-only.
+Host. The Django `request.is_secure()` check mentioned in that matrix belonged
+to the retired server. Current production Nginx terminates HTTPS on port 443,
+redirects port 80, and uses the host bind-mounted certificate described in
+[SSL_SETUP.md](SSL_SETUP.md).
 
 Presence WebSockets require an explicit matching-host origin. The Node service
 compares it with the forwarded request host and rechecks the Better Auth
@@ -135,17 +135,19 @@ session every ten seconds. See `docs/presence-cutover.md`.
 
 ## Deployment and rollback boundary
 
-This changes live authentication behavior and requires a database clone
-rehearsal, the config-file copy, a host bind mount permissions check, and a
-working SMTP delivery test before a production deployment. GitHub image
-publishing and VPS deployment remain manual. The hosted checks currently
-cannot start because of the GitHub account billing lock.
+The cutover changed authentication behavior and required a database clone
+rehearsal. That local rehearsal and the later SQL-only browser replay passed.
+A future deployment still needs host bind-mount permission checks and a real
+SMTP delivery test. GitHub image publishing and VPS deployment remain manual;
+the hosted checks have been unavailable because of the GitHub account billing
+lock. Use the current [deployment readiness checklist](deployment-readiness.md)
+for the remaining gates.
 
 The Django password hash is copied to Better Auth. When a user later changes
 or resets a password there, the Django hash is replaced with an unusable value.
-A rollback to old Django login must first force resets or migrate the new
-credentials; otherwise those users cannot sign in. Do not treat a Git revert
-alone as an auth rollback.
+A rollback to the retired Django login would first need forced resets or a
+credential migration; those users could not otherwise sign in. Do not treat
+a Git revert alone as an auth rollback.
 Registration requests enter through React Router, while archived PostgreSQL
 rows retain the content identity and deletion rules. Public and protected post reads
 now use React Router server routes against the replayed blog tables; see
@@ -159,8 +161,8 @@ submissions and reason loading have moved too; see
 are also on React Router; see `docs/staff-moderation-cutover.md`. The
 notification inbox and preferences have moved too; see
 `docs/notification-inbox-cutover.md`. Public profiles and follows have moved
-too; see `docs/profile-follow-cutover.md`. Remaining data portability work
-includes production media bind mounts and restored-release validation. Admin
+too; see `docs/profile-follow-cutover.md`. Production media uses bind mounts,
+and the local restored-release validation passed. Admin
 inspection and maintenance now run through `/manage`; see
 `docs/admin-migration.md`. Presence and its
 WebSocket session check have moved to Node; see `docs/presence-cutover.md`. Account deletion
